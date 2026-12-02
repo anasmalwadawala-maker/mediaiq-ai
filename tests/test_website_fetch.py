@@ -88,10 +88,10 @@ class FakeContent:
 
 
 class FakeResponse:
-    def __init__(self, status=200, content_type="text/html", body=b"<title>Example</title>", content_length=None):
+    def __init__(self, status=200, content_type="text/html", body=b"<title>Example</title>", content_length=False):
         self.status = status
         self.headers = {"Content-Type": content_type}
-        self.content_length = content_length if content_length is not None else len(body)
+        self.content_length = len(body) if content_length is False else content_length
         self.content = FakeContent(body)
         self.charset = "utf-8"
         self.url = "https://example.com/"
