@@ -6,7 +6,7 @@ This is an isolated development experiment. It does not replace the API's curren
 
 - Builds a small image containing Python, FFmpeg, Tesseract, Pillow and the existing worker code.
 - Runs the worker as UID/GID 65532, not as container root.
-- Requires a rootless Docker daemon or rootless Podman; the runner script refuses an unverified rootful runtime.
+- Requires rootless Podman; the runner refuses Docker and any runtime not confirmed rootless.
 - Disables container networking and makes the image filesystem read-only.
 - Mounts the input file read-only and a dedicated temporary output directory separately.
 - Drops Linux capabilities, enables no-new-privileges, and applies process, memory, CPU and temporary-filesystem limits.
@@ -19,8 +19,6 @@ The image intentionally does not install faster-whisper or download model weight
 From the repository root, using a preconfigured rootless runtime:
 
 ```bash
-docker build -f sandbox/Dockerfile -t mediaiq-worker:poc .
-# Or:
 podman build -f sandbox/Dockerfile -t mediaiq-worker:poc .
 ```
 
@@ -32,9 +30,9 @@ Create a local PNG with readable text, then run:
 MEDIAIQ_CONTAINER_RUNTIME=docker bash scripts/run_worker_sandbox.sh image ./sample.png ./sandbox-output
 ```
 
-For Podman, set `MEDIAIQ_CONTAINER_RUNTIME=podman`.
+The runner uses `podman unshare chown` to grant the container UID access to the output directory, then restores the original host ownership when it exits.
 
-The script checks that the runtime reports rootless mode before launching. It uses `--network none`; no external URL, social platform, model host or API is contacted by the container.
+The script checks that Podman reports rootless mode before launching. It uses `--network none`; no external URL, social platform, model host or API is contacted by the container.
 
 ## Limits and caveats
 
