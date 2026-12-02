@@ -155,6 +155,10 @@ def extract_page_research(html: str, source_url: str = "") -> dict:
     text = " ".join(paragraphs)
     sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text) if s.strip()]
     canonical = urljoin(source_url, parser.canonical_url) if parser.canonical_url and source_url else parser.canonical_url
+    claim_candidates = sentences[:5]
+    numeric_mentions = list(dict.fromkeys(
+        re.findall(r"(?<!\\w)(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?%?(?!\\w)", text)
+    ))[:20]
     return {
         "source_url": source_url,
         "canonical_url": canonical,
@@ -166,6 +170,8 @@ def extract_page_research(html: str, source_url: str = "") -> dict:
         "paragraph_count": len(paragraphs),
         "key_content": paragraphs[:12],
         "summary": " ".join(sentences[:3])[:1200],
+        "claim_candidates": claim_candidates,
+        "numeric_mentions": numeric_mentions,
         "limitations": [
             "This is page-content extraction, not independent fact verification.",
             "Dynamic content, images, embedded documents and login-only content may be missing.",
