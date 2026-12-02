@@ -157,7 +157,7 @@ def extract_page_research(html: str, source_url: str = "") -> dict:
     canonical = urljoin(source_url, parser.canonical_url) if parser.canonical_url and source_url else parser.canonical_url
     claim_candidates = sentences[:5]
     numeric_mentions = list(dict.fromkeys(
-        re.findall(r"(?<!\\w)(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?%?(?!\\w)", text)
+        re.findall(r"(?<!\w)(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%?(?!\w)", text)
     ))[:20]
     return {
         "source_url": source_url,
