@@ -70,3 +70,46 @@ def test_video_frame_extraction_uses_configured_timeout(monkeypatch, tmp_path):
     monkeypatch.setattr(app_module, "FFMPEG_TIMEOUT_SECONDS", 7)
     assert app_module.sample_video_frames(tmp_path / "input.mp4", tmp_path) == []
     assert captured["timeout"] == 7
+
+
+
+def test_media_duration_probe_parses_duration(monkeypatch, tmp_path):
+    import app as app_module
+    class Result:
+        stdout = "123.5\\n"
+    captured = {}
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        captured.update(kwargs)
+        return Result()
+    monkeypatch.setattr(app_module.subprocess, "run", fake_run)
+    monkeypatch.setattr(app_module, "FFPROBE_TIMEOUT_SECONDS", 4)
+    assert app_module.probe_media_duration(tmp_path / "clip.mp3") == 123.5
+    assert captured["timeout"] == 4
+    assert "-show_entries" in captured["command"]
+
+
+def test_media_duration_probe_fails_closed_when_ffprobe_missing(monkeypatch, tmp_path):
+    import app as app_module
+    def fake_run(command, **kwargs):
+        raise FileNotFoundError("ffprobe")
+    monkeypatch.setattr(app_module.subprocess, "run", fake_run)
+    try:
+        app_module.probe_media_duration(tmp_path / "clip.mp3")
+    except RuntimeError as exc:
+        assert "duration check unavailable" in str(exc)
+    else:
+        raise AssertionError("Expected fail-closed duration check")
+
+
+def test_media_duration_probe_rejects_non_finite_duration(monkeypatch, tmp_path):
+    import app as app_module
+    class Result:
+        stdout = "inf"
+    monkeypatch.setattr(app_module.subprocess, "run", lambda *args, **kwargs: Result())
+    try:
+        app_module.probe_media_duration(tmp_path / "clip.mp3")
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("Expected invalid duration to fail closed")
