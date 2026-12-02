@@ -53,6 +53,41 @@ jobs:
       - name: Build disposable worker image
         run: podman build --pull=always -f sandbox/Dockerfile -t mediaiq-worker:poc .
 
+      - name: Verify container isolation and cgroup limits
+        run: |
+          podman run --rm \
+            --network none \
+            --read-only \
+            --user 65532:65532 \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            --pids-limit 64 \
+            --memory 1g \
+            --cpus 1 \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
+            --entrypoint python mediaiq-worker:poc -c '
+          import os
+          from pathlib import Path
+
+          assert os.geteuid() == 65532, os.geteuid()
+          memory = int(Path("/sys/fs/cgroup/memory.max").read_text().strip())
+          assert 0 < memory <= 1024 * 1024 * 1024, memory
+          cpu_quota, cpu_period = map(int, Path("/sys/fs/cgroup/cpu.max").read_text().split())
+          assert cpu_quota > 0 and cpu_period > 0 and cpu_quota <= cpu_period, (cpu_quota, cpu_period)
+          pids = int(Path("/sys/fs/cgroup/pids.max").read_text().strip())
+          assert 0 < pids <= 64, pids
+          routes = Path("/proc/net/route").read_text().splitlines()[1:]
+          assert not any(line.split()[1] == "00000000" for line in routes), routes
+          try:
+              Path("/mediaiq-rootfs-write-test").write_text("no")
+          except OSError:
+              pass
+          else:
+              raise AssertionError("root filesystem unexpectedly writable")
+          Path("/tmp/mediaiq-tmp-write-test").write_text("ok")
+          print("rootless identity, cgroup limits, no default route, read-only rootfs: verified")
+          '
+
       - name: Create OCR fixture
         run: |
           python -m pip install "Pillow>=10,<13"
