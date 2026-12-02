@@ -35,8 +35,8 @@ Allow a user to submit a public website URL and get a research brief based on th
 - Keep outbound fetching isolated from internal services and secrets. Log only minimal diagnostic metadata.
 - Add tests for localhost/private IPs, IPv6, DNS rebinding cases, redirects to blocked addresses, oversized responses, non-HTML responses, malformed URLs and timeouts.
 
-## Current status
-Specification only. No website-fetching endpoint or UI is enabled yet. This module must pass security and functional tests before it is exposed. The current media-upload MVP remains unchanged. No deployment, merge or launch is authorized by this document.
+## Current implementation status
+The public webpage endpoint and browser UI are implemented on the development branch. The separate public-source comparison endpoint supports two or three distinct hostnames. Both use the SSRF-conscious fetcher and robots checks. They are experimental and are not deployed or launched.
 
 
 ## Implemented source-attribution indicators (research signals, not a trust score)
@@ -54,3 +54,7 @@ Each indicator is explicitly described as unverified. Missing metadata is report
 - Comparison is limited to up to three distinct hostnames and does not establish source independence or factual corroboration.
 - GitHub Actions tests and the single-page live smoke test must pass on the latest branch commit before this iteration is considered verified.
 - The branch and draft pull request remain unmerged. No deployment or launch is authorized.
+
+
+## Numeric evidence context
+The extractor reports numeric mentions alongside the sentence in which each number appears. This preserves context for a human reviewer and helps compare statements across supplied sources. It does not normalize units, resolve time periods, determine whether numbers are comparable, detect statistical validity, or decide which figure is correct. Numbers remain publisher claims until checked against primary evidence.
