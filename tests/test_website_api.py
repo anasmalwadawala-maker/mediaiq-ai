@@ -150,3 +150,26 @@ def test_compare_sources_respects_rate_limit(monkeypatch):
     })
     assert response.status_code == 429
     assert response.headers["retry-after"] == "60"
+
+
+
+def test_compare_sources_returns_numeric_comparison(monkeypatch):
+    monkeypatch.setattr(app_module, "_allow_website_request", lambda _ip: True)
+
+    async def fake_fetch(url):
+        if "alpha.example" in url:
+            body = "<p>The report recorded revenue of 120 million USD in 2025.</p>"
+        else:
+            body = "<p>The report recorded revenue of 150 million USD in 2025.</p>"
+        return body, url
+
+    monkeypatch.setattr(app_module, "fetch_public_html", fake_fetch)
+    response = client.post("/api/compare-sources", json={
+        "source_urls": ["https://alpha.example/a", "https://beta.example/b"]
+    })
+    assert response.status_code == 200
+    data = response.json()
+    assert data["numeric_comparison"]
+    assert data["numeric_comparison"][0]["status"] == "potential_numeric_discrepancy"
+    assert data["numeric_comparison"][0]["source_a"]["url"] == "https://alpha.example/a"
+    assert "does not establish which value is correct" in data["numeric_comparison"][0]["interpretation"]
