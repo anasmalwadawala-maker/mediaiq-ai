@@ -56,7 +56,9 @@ function formatWebsiteReport(data){
   if(data.summary){lines.push('SUMMARY',data.summary,'');}
   add('HEADINGS', (data.headings||[]).map(h=>h.level.toUpperCase()+': '+h.text));
   add('CANDIDATE CLAIMS — NOT VERIFIED',data.claim_candidates);
+  add('SOURCE ATTRIBUTION SIGNALS — UNVERIFIED', (data.attribution_signals||[]).map(s=>s.signal+': '+(s.present?'present':'not found')+(s.value?' · '+s.value:'')+' — '+s.meaning));
   add('NUMBERS AND PERCENTAGES FOUND',data.numeric_mentions);
+  add('NUMERIC CLAIM CONTEXT — NOT VERIFIED',(data.numeric_contexts||[]).map(n=>n.sentence));
   add('EXTRACTED PAGE CONTENT',data.key_content);
   add('LIMITATIONS',data.limitations);
   lines.push('Research type: '+(data.research_type||'Page extraction only'));
