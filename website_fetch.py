@@ -16,6 +16,10 @@ _PORTS = {"http": 80, "https": 443}
 def validate_public_url(url: str) -> str:
     if not isinstance(url, str) or not url or len(url) > 2048:
         raise ValueError("Provide one valid public website URL.")
+    # urlsplit silently strips some ASCII controls, and browsers/proxies can
+    # interpret backslashes differently from URL parsers. Reject them before parsing.
+    if any(ord(char) <= 0x20 or ord(char) == 0x7f for char in url) or "\\" in url:
+        raise ValueError("The website URL contains unsupported control or backslash characters.")
     try:
         parts = urlsplit(url)
         port = parts.port
