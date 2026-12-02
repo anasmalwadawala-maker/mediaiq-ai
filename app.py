@@ -8,7 +8,7 @@ from threading import Lock
 import time
 
 from website_fetch import fetch_public_html, validate_public_url
-from website_research import extract_page_research, compare_source_briefs
+from website_research import extract_page_research, compare_source_briefs, detect_source_overlap
 from numeric_evidence import compare_numeric_evidence
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
@@ -119,6 +119,7 @@ async def compare_sources(payload: SourceComparisonRequest, request: Request):
     return {
         "sources": briefs,
         "comparison": compare_source_briefs(briefs),
+        "source_overlap": detect_source_overlap(briefs),
         "numeric_comparison": compare_numeric_evidence(briefs),
         "retrieved_at": datetime.now(timezone.utc).isoformat(),
         "research_type": "cross-page text comparison; not independent fact verification",
