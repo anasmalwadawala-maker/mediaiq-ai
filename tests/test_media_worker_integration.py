@@ -31,7 +31,9 @@ def invoke_worker(kind, source, output_dir, extra_path=None):
     result = subprocess.run([sys.executable, str(WORKER), "--kind", kind,
         "--source", str(source), "--output-dir", str(output_dir)],
         cwd=output_dir, env=env, capture_output=True, text=True,
-        timeout=60, check=True)
+        timeout=60, check=False)
+    if result.returncode != 0:
+        raise AssertionError(f"Worker failed: stdout={result.stdout!r}; stderr={result.stderr!r}")
     return json.loads(result.stdout)
 
 def make_test_image(path):
