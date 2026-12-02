@@ -1,6 +1,7 @@
 name: Gujarati SVTR CPU compatibility probe
 
 on:
+  workflow_dispatch:
   push:
     branches: ["research/gujarati-svtr-cpu-compat"]
     paths:
