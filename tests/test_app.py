@@ -191,3 +191,25 @@ def test_worker_runner_kills_process_group_on_timeout(monkeypatch, tmp_path):
     else:
         raise AssertionError("Expected worker timeout")
     assert killed and process.waited
+
+
+def test_accepts_webm_and_mkv_ebml_signatures(tmp_path):
+    import app as app_module
+    signature = bytes.fromhex("1a45dfa3") + b"\x00" * 12
+    for suffix in (".webm", ".mkv"):
+        path = tmp_path / ("valid" + suffix)
+        path.write_bytes(signature)
+        app_module._validate_upload_content(suffix, path)
+
+
+def test_rejects_literal_text_instead_of_ebml_signature(tmp_path):
+    import app as app_module
+    for suffix in (".webm", ".mkv"):
+        path = tmp_path / ("invalid" + suffix)
+        path.write_bytes(b"\\x1a\\x45\\xdf\\xa3")
+        try:
+            app_module._validate_upload_content(suffix, path)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Expected invalid EBML signature to be rejected")
