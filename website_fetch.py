@@ -60,7 +60,11 @@ class PublicOnlyResolver(aiohttp.abc.AbstractResolver):
             if "%" in address:
                 raise OSError("Scoped IP addresses are not allowed.")
             ip = ipaddress.ip_address(address)
-            if not ip.is_global:
+            # IPv4-mapped IPv6 addresses must be judged by their embedded IPv4
+            # address. Multicast is explicitly excluded because some Python
+            # versions classify multicast ranges as globally scoped.
+            effective_ip = ip.ipv4_mapped or ip
+            if not effective_ip.is_global or effective_ip.is_multicast:
                 raise OSError("The website domain resolves to a non-public IP address.")
             key = (answer_family, address)
             if key in seen:
