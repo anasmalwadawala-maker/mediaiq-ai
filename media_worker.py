@@ -21,13 +21,22 @@ def apply_resource_limits():
     resource.setrlimit(resource.RLIMIT_FSIZE, (file_bytes, file_bytes))
     resource.setrlimit(resource.RLIMIT_NOFILE, (64, 64))
 
+MAX_OCR_PIXELS = 40_000_000
+OCR_TIMEOUT_SECONDS = 20
+
+
 def ocr_image(path):
     from PIL import Image
     import pytesseract
     with Image.open(path) as image:
+        width, height = image.size
+        if width <= 0 or height <= 0 or width * height > MAX_OCR_PIXELS:
+            raise ValueError("Image dimensions exceed the OCR safety limit.")
         # Bound the external Tesseract process; the worker's CPU limit alone
         # does not provide a wall-clock timeout for a child waiting on I/O.
-        return pytesseract.image_to_string(image, timeout=20).strip()
+        return pytesseract.image_to_string(
+            image, timeout=OCR_TIMEOUT_SECONDS
+        ).strip()
 
 
 def extract_video_frames(source: Path, output_dir: Path):
