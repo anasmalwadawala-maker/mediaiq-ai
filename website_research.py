@@ -179,3 +179,45 @@ def extract_page_research(html: str, source_url: str = "") -> dict:
             "Page text may be incomplete, promotional or biased; verify important claims with independent sources.",
         ],
     }
+
+
+def compare_source_briefs(briefs: list[dict]) -> list[dict]:
+    """Compare extracted sentence wording across pages; never assert truth."""
+    def tokens(value):
+        return {
+            token.lower() for token in re.findall(r"[A-Za-z0-9]{3,}", value)
+            if token.lower() not in {"the", "and", "for", "that", "with", "from", "this", "was", "are"}
+        }
+
+    comparisons = []
+    for index, brief in enumerate(briefs):
+        for claim in brief.get("claim_candidates", []):
+            claim_tokens = tokens(claim)
+            if not claim_tokens:
+                continue
+            matches = []
+            for other_index, other in enumerate(briefs):
+                if other_index == index:
+                    continue
+                candidates = other.get("claim_candidates", []) + other.get("key_content", [])
+                best = None
+                for excerpt in candidates:
+                    excerpt_tokens = tokens(excerpt)
+                    if not excerpt_tokens:
+                        continue
+                    score = len(claim_tokens & excerpt_tokens) / len(claim_tokens | excerpt_tokens)
+                    if best is None or score > best["word_overlap"]:
+                        best = {
+                            "source_url": other.get("source_url", ""),
+                            "excerpt": excerpt[:500],
+                            "word_overlap": round(score, 3),
+                        }
+                if best and best["word_overlap"] >= 0.2:
+                    matches.append(best)
+            comparisons.append({
+                "claim": claim[:500],
+                "claim_source_url": brief.get("source_url", ""),
+                "textual_matches": matches,
+                "interpretation": "Text overlap only; this does not establish factual corroboration.",
+            })
+    return comparisons
