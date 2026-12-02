@@ -48,6 +48,9 @@ def run(kind, source, output_dir):
             result["notes"].append("No video frames extracted.")
     else:
         raise ValueError("Unsupported worker media type.")
+    result["ocr_text"] = str(result.get("ocr_text", ""))[:50000]
+    result["transcript"] = str(result.get("transcript", ""))[:50000]
+    result["notes"] = [str(note)[:500] for note in result.get("notes", [])[:10]]
     return result
 
 def main():
