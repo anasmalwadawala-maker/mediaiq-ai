@@ -74,3 +74,20 @@ def test_website_research_rejects_overlong_url():
         json={"url": "https://example.com/" + ("a" * 2100)},
     )
     assert response.status_code == 422
+
+
+def test_process_local_rate_limiter_enforces_window_and_client_isolation():
+    limiter = app_module._website_request_times
+    limiter.clear()
+    try:
+        for _ in range(app_module._WEBSITE_RATE_MAX_REQUESTS):
+            assert app_module._allow_website_request("192.0.2.10", now=100.0)
+        assert not app_module._allow_website_request("192.0.2.10", now=100.0)
+
+        # A separate client has its own bucket.
+        assert app_module._allow_website_request("192.0.2.11", now=100.0)
+
+        # Entries at the exact 60-second cutoff expire.
+        assert app_module._allow_website_request("192.0.2.10", now=160.0)
+    finally:
+        limiter.clear()
