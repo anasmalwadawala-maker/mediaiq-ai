@@ -42,7 +42,7 @@ def transliterate_to_roman(text: str, language: str) -> str:
     if not text:
         return ""
 
-    engine = _load_engine()
+    engine = None
     expected_range = (
         re.compile(r"^[\u0900-\u097F]+$")
         if language == "hi"
@@ -53,6 +53,8 @@ def transliterate_to_roman(text: str, language: str) -> str:
         if not expected_range.fullmatch(token):
             output.append(token)
             continue
+        if engine is None:
+            engine = _load_engine()
         candidates = engine.translit_word(token, lang_code=language, topk=1)
         if isinstance(candidates, dict):
             candidates = candidates.get(language, [])
