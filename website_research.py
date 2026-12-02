@@ -174,6 +174,14 @@ def extract_page_research(html: str, source_url: str = "") -> dict:
             numeric_contexts.append({"sentence": sentence[:500], "mentions": mentions})
         if len(numeric_contexts) >= 20:
             break
+    reporting_periods = list(dict.fromkeys(
+        match.group(0).strip()
+        for match in re.finditer(
+            r"\\b(?:FY\\s*\\d{4}\\s*[-/]\\s*\\d{2,4}|Q[1-4]\\s*(?:FY\\s*)?\\d{4}|(?:January|February|March|April|May|June|July|August|September|October|November|December)\\s+\\d{4}|(?:19|20)\\d{2})\\b",
+            text,
+            flags=re.IGNORECASE,
+        )
+    ))[:20]
     attribution_signals = [
         {"signal": "author_attribution", "present": bool(parser.author), "value": parser.author,
          "meaning": "The page exposes an author label; identity and expertise are not verified."},
@@ -196,6 +204,12 @@ def extract_page_research(html: str, source_url: str = "") -> dict:
         "author": parser.author,
         "publisher": parser.publisher,
         "attribution_signals": attribution_signals,
+        "reporting_periods": reporting_periods,
+        "evidence_context": {
+            "available_signals": [item["signal"] for item in attribution_signals if item["present"]],
+            "missing_signals": [item["signal"] for item in attribution_signals if not item["present"]],
+            "note": "These are visible page metadata signals only. They do not measure accuracy, editorial independence or source credibility.",
+        },
         "headings": headings,
         "paragraph_count": len(paragraphs),
         "key_content": paragraphs[:12],
