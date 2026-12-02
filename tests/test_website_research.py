@@ -214,3 +214,39 @@ def test_evidence_context_lists_present_and_missing_signals_without_score():
     assert "author_attribution" in result["evidence_context"]["available_signals"]
     assert "publisher_identity" in result["evidence_context"]["missing_signals"]
     assert "reliability_score" not in result
+
+
+
+def test_detects_same_canonical_url_without_claiming_authority():
+    from website_research import detect_source_overlap
+    result = detect_source_overlap([
+        {"source_url": "https://a.example/story?utm_source=x", "canonical_url": "https://publisher.example/original", "key_content": []},
+        {"source_url": "https://b.example/copy", "canonical_url": "https://publisher.example/original", "key_content": []},
+    ])
+    assert len(result) == 1
+    assert result[0]["status"] == "same_canonical_url"
+    assert "does not establish which page is authoritative" in result[0]["interpretation"]
+
+
+def test_detects_near_duplicate_text_but_does_not_claim_copying():
+    from website_research import detect_source_overlap
+    content = [
+        "The regional development programme created thousands of new employment opportunities across the district.",
+        "Officials published detailed findings about the programme and its measured outcomes.",
+    ]
+    result = detect_source_overlap([
+        {"source_url": "https://a.example/report", "canonical_url": "", "key_content": content},
+        {"source_url": "https://b.example/news", "canonical_url": "", "key_content": content},
+    ])
+    assert len(result) == 1
+    assert result[0]["status"] == "near_duplicate_extracted_text"
+    assert "does not establish copying" in result[0]["interpretation"]
+
+
+def test_different_source_content_does_not_flag_duplicate_overlap():
+    from website_research import detect_source_overlap
+    result = detect_source_overlap([
+        {"source_url": "https://a.example", "canonical_url": "", "key_content": ["Marine ecosystems support coastal biodiversity and fisheries."]},
+        {"source_url": "https://b.example", "canonical_url": "", "key_content": ["New software tools improve accounting workflows for small firms."]},
+    ])
+    assert result == []
