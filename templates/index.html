@@ -57,6 +57,8 @@ function formatWebsiteReport(data){
   add('HEADINGS', (data.headings||[]).map(h=>h.level.toUpperCase()+': '+h.text));
   add('CANDIDATE CLAIMS — NOT VERIFIED',data.claim_candidates);
   add('SOURCE ATTRIBUTION SIGNALS — UNVERIFIED', (data.attribution_signals||[]).map(s=>s.signal+': '+(s.present?'present':'not found')+(s.value?' · '+s.value:'')+' — '+s.meaning));
+  add('REPORTING PERIODS FOUND — PAGE TEXT, NOT VERIFIED',data.reporting_periods);
+  if(data.evidence_context){lines.push('EVIDENCE CONTEXT — METADATA CHECKLIST ONLY');lines.push('Available signals: '+(data.evidence_context.available_signals||[]).join(', '));lines.push('Missing signals: '+(data.evidence_context.missing_signals||[]).join(', '));lines.push(data.evidence_context.note,'');}
   add('NUMBERS AND PERCENTAGES FOUND',data.numeric_mentions);
   add('NUMERIC CLAIM CONTEXT — NOT VERIFIED',(data.numeric_contexts||[]).map(n=>n.sentence));
   add('EXTRACTED PAGE CONTENT',data.key_content);
