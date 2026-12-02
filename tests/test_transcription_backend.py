@@ -8,6 +8,11 @@ class FakeSegment:
         self.text = text
 
 
+class FakeInfo:
+    language = "hi"
+    language_probability = 0.97
+
+
 def test_transcribes_with_local_cpu_int8_and_automatic_language(monkeypatch, tmp_path):
     captured = {}
 
@@ -19,15 +24,19 @@ def test_transcribes_with_local_cpu_int8_and_automatic_language(monkeypatch, tmp
         def transcribe(self, path, **kwargs):
             captured["path"] = path
             captured["transcribe_kwargs"] = kwargs
-            return iter([FakeSegment(" Hello "), FakeSegment("world.")]), object()
+            return iter([FakeSegment(" Hello "), FakeSegment("world.")]), FakeInfo()
 
     monkeypatch.setattr(transcription_backend, "_load_whisper_model_class", lambda: FakeWhisperModel)
     monkeypatch.delenv("WHISPER_MODEL", raising=False)
     audio = tmp_path / "sample.wav"
 
-    result = transcription_backend.transcribe_audio(audio)
+    result = transcription_backend.transcribe_audio_with_metadata(audio)
 
-    assert result == "Hello world."
+    assert result == {
+        "transcript": "Hello world.",
+        "language": "hi",
+        "language_probability": 0.97,
+    }
     assert captured["model_name"] == "base"
     assert captured["model_kwargs"] == {
         "device": "cpu",
@@ -41,6 +50,15 @@ def test_transcribes_with_local_cpu_int8_and_automatic_language(monkeypatch, tmp
         "beam_size": 1,
         "condition_on_previous_text": False,
     }
+
+
+def test_transcribe_audio_keeps_backward_compatible_string_result(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        transcription_backend,
+        "transcribe_audio_with_metadata",
+        lambda _path: {"transcript": "hello", "language": "en"},
+    )
+    assert transcription_backend.transcribe_audio(tmp_path / "sample.wav") == "hello"
 
 
 def test_allows_small_model_selection(monkeypatch):
