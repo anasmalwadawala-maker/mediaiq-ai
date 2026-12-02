@@ -105,6 +105,9 @@ else
   exit 1
 fi
 
+# Restore host-user ownership to inspect the disposable output after the container exits.
+podman unshare chown 0:0 "$output"
+
 # Confirm the output mount remains writable by the configured worker identity.
 test -s "$output/allowed.txt"
 test "$(cat "$output/allowed.txt")" = "ok"
