@@ -100,7 +100,7 @@ jobs:
 
           # Exercise RLIMIT_AS in a dedicated child so the limit does not
           # constrain Python startup for the later CPU and PID tests.
-          memory_probe = "\\n".join([
+          memory_probe = "\n".join([
               "import resource",
               "resource.setrlimit(resource.RLIMIT_AS, (128 * 1024 * 1024, 128 * 1024 * 1024))",
               "try:",
