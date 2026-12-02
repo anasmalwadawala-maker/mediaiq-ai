@@ -165,6 +165,18 @@ def extract_page_research(html: str, source_url: str = "") -> dict:
     numeric_mentions = list(dict.fromkeys(
         re.findall(r"(?<!\w)(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%?(?!\w)", text)
     ))[:20]
+    attribution_signals = [
+        {"signal": "author_attribution", "present": bool(parser.author), "value": parser.author,
+         "meaning": "The page exposes an author label; identity and expertise are not verified."},
+        {"signal": "publisher_identity", "present": bool(parser.publisher), "value": parser.publisher,
+         "meaning": "The page exposes a publisher/site label; ownership and reputation are not verified."},
+        {"signal": "publication_date", "present": bool(parser.published_date), "value": parser.published_date,
+         "meaning": "A publication date is exposed; its accuracy is not verified."},
+        {"signal": "updated_date", "present": bool(parser.updated_date), "value": parser.updated_date,
+         "meaning": "An update date is exposed; the extent of the update is not verified."},
+        {"signal": "canonical_url", "present": bool(canonical), "value": canonical,
+         "meaning": "A canonical URL is exposed; it does not prove source authenticity."},
+    ]
     return {
         "source_url": source_url,
         "canonical_url": canonical,
