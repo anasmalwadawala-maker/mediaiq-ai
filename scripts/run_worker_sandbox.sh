@@ -42,9 +42,10 @@ fi
 
 # Map container UID 65532 to the corresponding subordinate host UID;
 # avoid making the host output directory world-writable.
-podman unshare chown 65532:65532 "$output_dir"
 chmod 0700 "$output_dir"
-trap 'podman unshare chown "$(id -u):$(id -g)" "$output_dir" 2>/dev/null || true' EXIT
+podman unshare chown 65532:65532 "$output_dir"
+# UID 0 inside the rootless user namespace maps back to the invoking host user.
+trap 'podman unshare chown 0:0 "$output_dir" 2>/dev/null || true' EXIT
 
 podman run --rm \
   --network none \
