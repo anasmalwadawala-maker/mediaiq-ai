@@ -27,3 +27,11 @@
 - Image validation reads the temporary file directly; non-image media signatures are checked from a short header rather than loading the full upload into application memory.
 - Media analysis uses a process-local bounded semaphore (default one concurrent analysis, configurable with MAX_CONCURRENT_ANALYSES) and returns HTTP 503 with Retry-After when busy. This limit is per process, not shared across replicas, and is not a substitute for a dedicated isolated worker/job system.
 - A Python thread/process running transcription is not safely terminated by an ordinary request timeout. Production should move FFmpeg/Whisper work into isolated worker processes or containers with hard CPU, memory, wall-clock and disk quotas.
+
+
+## Isolated worker implementation (development)
+- Image OCR and audio/video transcription/frame extraction now run in a separate Python worker process launched with a fixed argument list and server-generated temporary paths.
+- The API enforces a configurable worker wall-clock timeout (default 240 seconds); timeout handling kills the worker process group and waits for it to exit.
+- On POSIX systems, the worker applies CPU-time, address-space, output-file-size and open-file descriptor limits before importing Pillow, Tesseract or faster-whisper. Defaults are configurable with WORKER_CPU_SECONDS, WORKER_MEMORY_BYTES and WORKER_FILE_BYTES.
+- The worker currently requires POSIX resource limits. It is not a complete sandbox: network isolation, a dedicated non-root OS identity, container/cgroup enforcement, filesystem mount restrictions, shared admission control and production integration testing remain required.
+- The worker uses a 6 GiB default virtual-address-space ceiling; actual compatibility with faster-whisper/CTranslate2 and deployment memory limits must be validated in the target runtime. Do not treat this as a verified production memory budget.
