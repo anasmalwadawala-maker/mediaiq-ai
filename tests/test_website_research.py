@@ -125,3 +125,33 @@ def test_claim_candidates_are_bounded_and_numeric_mentions_are_deduplicated():
     result = extract_page_research(html)
     assert len(result["claim_candidates"]) <= 5
     assert len(result["numeric_mentions"]) == len(set(result["numeric_mentions"]))
+
+
+def test_compares_overlapping_source_text_without_claiming_verification():
+    from website_research import compare_source_briefs
+    briefs = [
+        {
+            "source_url": "https://alpha.example/report",
+            "claim_candidates": ["The city programme created 120 new jobs during 2025."],
+            "key_content": [],
+        },
+        {
+            "source_url": "https://beta.example/news",
+            "claim_candidates": ["The city programme created 120 new jobs during 2025."],
+            "key_content": [],
+        },
+    ]
+    result = compare_source_briefs(briefs)
+    assert len(result) == 2
+    assert result[0]["textual_matches"][0]["source_url"] == "https://beta.example/news"
+    assert "does not establish factual corroboration" in result[0]["interpretation"]
+
+
+def test_unrelated_sources_do_not_create_textual_matches():
+    from website_research import compare_source_briefs
+    briefs = [
+        {"source_url": "https://alpha.example", "claim_candidates": ["The city programme created many new jobs."], "key_content": []},
+        {"source_url": "https://beta.example", "claim_candidates": ["Ocean temperatures changed near the northern coastline."], "key_content": []},
+    ]
+    result = compare_source_briefs(briefs)
+    assert all(item["textual_matches"] == [] for item in result)
