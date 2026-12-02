@@ -98,15 +98,26 @@ jobs:
           import subprocess
           import sys
 
-          # Exercise the per-process memory ceiling without approaching the
-          # container's 1 GiB cgroup limit.
-          resource.setrlimit(resource.RLIMIT_AS, (128 * 1024 * 1024, 128 * 1024 * 1024))
-          try:
-              bytearray(256 * 1024 * 1024)
-          except MemoryError:
-              print("PASS: per-process memory limit rejected oversized allocation")
-          else:
-              raise AssertionError("RLIMIT_AS did not stop oversized allocation")
+          # Exercise RLIMIT_AS in a dedicated child so the limit does not
+          # constrain Python startup for the later CPU and PID tests.
+          memory_child = subprocess.run(
+              [
+                  sys.executable,
+                  "-c",
+                  "import resource; "
+                  "resource.setrlimit(resource.RLIMIT_AS, "
+                  "(128 * 1024 * 1024, 128 * 1024 * 1024)); "
+                  "import sys; "
+                  "try: bytearray(256 * 1024 * 1024)\n"
+                  "except MemoryError: print('PASS: per-process memory limit rejected oversized allocation')\n"
+                  "else: raise SystemExit(1)",
+              ],
+              capture_output=True,
+              text=True,
+              timeout=5,
+          )
+          assert memory_child.returncode == 0, memory_child.stderr
+          assert "PASS: per-process memory limit rejected oversized allocation" in memory_child.stdout
 
           # Exercise CPU-time termination in a disposable child process.
           def set_cpu_limit():
