@@ -11,6 +11,7 @@ This is an isolated development experiment. It does not replace the API's curren
 - Mounts the input file read-only and a dedicated temporary output directory separately.
 - Drops Linux capabilities, enables no-new-privileges, and applies process, memory, CPU and temporary-filesystem limits.
 - Keeps the existing Python POSIX resource limits active inside the container.
+- Includes adversarial checks for read-only input, read-only root filesystem, unmounted host paths, blocked outbound networking and writable output.
 
 The image intentionally does not install faster-whisper or download model weights. Image OCR and FFmpeg frame extraction can be tested without a model download. The audio/video transcription path is not validated by this proof of concept.
 
@@ -32,7 +33,7 @@ MEDIAIQ_CONTAINER_RUNTIME=podman bash scripts/run_worker_sandbox.sh image ./samp
 
 The runner uses `podman unshare chown` to grant the container UID access to the output directory, then restores the original host ownership when it exits.
 
-The script checks that Podman reports rootless mode before launching. It uses `--network none`; no external URL, social platform, model host or API is contacted by the container.
+The runner checks that Podman reports rootless mode before launching. The CI attack-test script verifies that input and root filesystems reject writes, unmounted host paths are not visible, outbound connections fail, and the explicit output mount remains writable. A separate CI check inspects cgroup memory, CPU and PID limits. No external URL, social platform, model host or API is contacted by the container.
 
 ## Limits and caveats
 
