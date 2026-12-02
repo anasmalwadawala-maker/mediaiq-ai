@@ -33,6 +33,8 @@ class _PageParser(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.title_parts = []
         self.description = ""
+        self.og_title = ""
+        self.og_description = ""
         self.canonical_url = ""
         self.published_date = ""
         self.updated_date = ""
@@ -81,8 +83,12 @@ class _PageParser(HTMLParser):
         if tag == "meta":
             key = (attrs.get("property") or attrs.get("name") or attrs.get("itemprop") or "").lower()
             content = _clean(attrs.get("content", ""))
-            if key == "description" and content:
+            if key == "description" and content and not self.description:
                 self.description = content[:500]
+            elif key == "og:title" and content and not self.og_title:
+                self.og_title = content[:300]
+            elif key == "og:description" and content and not self.og_description:
+                self.og_description = content[:500]
             elif key in _DATE_KEYS and content:
                 field = _DATE_KEYS[key]
                 if not getattr(self, field):
@@ -152,8 +158,8 @@ def extract_page_research(html: str, source_url: str = "") -> dict:
     return {
         "source_url": source_url,
         "canonical_url": canonical,
-        "title": (parser.title_parts[0] if parser.title_parts else "")[:300],
-        "description": parser.description,
+        "title": (parser.title_parts[0] if parser.title_parts else parser.og_title)[:300],
+        "description": (parser.description or parser.og_description)[:500],
         "published_date": parser.published_date,
         "updated_date": parser.updated_date,
         "headings": headings,
