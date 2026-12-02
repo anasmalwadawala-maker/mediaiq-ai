@@ -20,3 +20,10 @@
 - FFmpeg frame extraction has a configurable subprocess timeout (default 120 seconds).
 - Whisper transcription is configured for CPU execution with a reduced beam size, two CPU threads and one worker per model instance.
 - These limits reduce some resource-exhaustion risks but do not replace isolated workers, container/cgroup limits, concurrency controls, request-body streaming limits, malware scanning or authenticated access. Do not expose this MVP publicly.
+
+
+## Upload and concurrency guardrails
+- Upload bytes are copied from FastAPI's UploadFile into a temporary file in bounded 1 MiB chunks, with the configured byte limit enforced during the copy. Starlette may already have spooled multipart request data before the endpoint runs, so this does not eliminate all upload buffering; configure request-body limits at the reverse proxy/server too.
+- Image validation reads the temporary file directly; non-image media signatures are checked from a short header rather than loading the full upload into application memory.
+- Media analysis uses a process-local bounded semaphore (default one concurrent analysis, configurable with MAX_CONCURRENT_ANALYSES) and returns HTTP 503 with Retry-After when busy. This limit is per process, not shared across replicas, and is not a substitute for a dedicated isolated worker/job system.
+- A Python thread/process running transcription is not safely terminated by an ordinary request timeout. Production should move FFmpeg/Whisper work into isolated worker processes or containers with hard CPU, memory, wall-clock and disk quotas.
