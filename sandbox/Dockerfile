@@ -7,7 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     WORKER_MEMORY_BYTES=805306368 \
     WORKER_FILE_BYTES=67108864 \
     FFMPEG_TIMEOUT_SECONDS=15 \
-    TESSERACT_LANGUAGES=eng+hin+urd
+    TESSERACT_LANGUAGES=eng+hin+urd+guj
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg tesseract-ocr tesseract-ocr-guj tesseract-ocr-hin tesseract-ocr-urd \
