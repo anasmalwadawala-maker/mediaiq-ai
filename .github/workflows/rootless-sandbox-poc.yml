@@ -70,9 +70,14 @@ jobs:
             --memory 1g \
             --cpus 1 \
             --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
-            --entrypoint python mediaiq-worker:poc -c '
+            --entrypoint python mediaiq-worker:poc - <<'PY'
+          import errno
           import os
           from pathlib import Path
+          import resource
+          import signal
+          import subprocess
+          import sys
 
           assert os.geteuid() == 65532, os.geteuid()
           root_mount = next(line.split() for line in Path("/proc/mounts").read_text().splitlines() if line.split()[1] == "/")
@@ -92,15 +97,9 @@ jobs:
           else:
               raise AssertionError("root filesystem unexpectedly writable")
           Path("/tmp/mediaiq-tmp-write-test").write_text("ok")
-          import errno
-          import resource
-          import signal
-          import subprocess
-          import sys
 
-          # Exercise RLIMIT_AS in a dedicated child so the limit does not
-          # constrain Python startup for the later CPU and PID tests.
-          memory_probe = "\n".join([
+          # Exercise RLIMIT_AS in a dedicated child so later probes are unaffected.
+          memory_probe = "\\n".join([
               "import resource",
               "resource.setrlimit(resource.RLIMIT_AS, (128 * 1024 * 1024, 128 * 1024 * 1024))",
               "try:",
@@ -124,7 +123,8 @@ jobs:
               resource.setrlimit(resource.RLIMIT_CPU, (1, 1))
           cpu_child = subprocess.run(
               [sys.executable, "-c", "while True: pass"],
-              preexec_fn=set_cpu_limit, timeout=5,
+              preexec_fn=set_cpu_limit,
+              timeout=5,
           )
           assert cpu_child.returncode in (-signal.SIGXCPU, -signal.SIGKILL), cpu_child.returncode
           print("PASS: CPU-time limit terminated runaway child")
@@ -149,7 +149,7 @@ jobs:
           assert pid_limit_hit, "PID ceiling did not reject additional processes"
           print("PASS: PID ceiling rejected excess processes")
           print("PASS: rootless identity, cgroup memory/CPU/PID limits, no default route and read-only rootfs")
-          '
+          PY
 
       - name: Create OCR fixture
         run: |
