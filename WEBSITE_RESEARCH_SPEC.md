@@ -58,3 +58,10 @@ Each indicator is explicitly described as unverified. Missing metadata is report
 
 ## Numeric evidence context
 The extractor reports numeric mentions alongside the sentence in which each number appears. This preserves context for a human reviewer and helps compare statements across supplied sources. It does not normalize units, resolve time periods, determine whether numbers are comparable, detect statistical validity, or decide which figure is correct. Numbers remain publisher claims until checked against primary evidence.
+
+
+## Duplicate-source overlap signals
+The comparison endpoint reports pairs that expose the same canonical URL or have at least 90% Jaccard overlap between extracted content tokens. These are review signals only: they do not establish copying, syndication, common ownership, originality, editorial independence, or authority. A missing overlap signal does not establish independence.
+
+## Reporting-period-aware numeric comparison
+Numeric comparisons now require matching explicit metric, unit, and reporting period. Recognized periods include calendar years, fiscal years (for example FY 2024-25), quarters (for example Q1 2025), and named months (for example December 2025). Different periods are marked not directly comparable even when they fall in the same calendar year. Period labels are extracted from the same sentence as the number; missing or ambiguous period context does not produce a discrepancy flag. This remains a candidate comparison, not independent verification, and does not normalize currencies or establish equivalent accounting methods.
