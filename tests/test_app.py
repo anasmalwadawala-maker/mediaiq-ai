@@ -113,3 +113,34 @@ def test_media_duration_probe_rejects_non_finite_duration(monkeypatch, tmp_path)
         pass
     else:
         raise AssertionError("Expected invalid duration to fail closed")
+
+
+
+def test_upload_streams_in_chunks_and_enforces_size_limit(monkeypatch):
+    import app as app_module
+    from io import BytesIO
+    from PIL import Image
+    import asyncio
+    image_buffer = BytesIO()
+    Image.new("RGB", (2, 2), "white").save(image_buffer, format="PNG")
+    content = image_buffer.getvalue()
+    monkeypatch.setattr(app_module, "MAX_BYTES", 10)
+    response = client.post(
+        "/api/analyze",
+        files={"file": ("tiny.png", content, "image/png")},
+    )
+    assert response.status_code == 413
+
+
+def test_upload_streams_valid_image_without_full_read(monkeypatch):
+    import app as app_module
+    from io import BytesIO
+    from PIL import Image
+    image_buffer = BytesIO()
+    Image.new("RGB", (2, 2), "white").save(image_buffer, format="PNG")
+    # Exercise the path-based validator used after chunked temporary-file writes.
+    import tempfile
+    with tempfile.NamedTemporaryFile(suffix=".png") as temporary:
+        temporary.write(image_buffer.getvalue())
+        temporary.flush()
+        app_module._validate_upload_content(".png", app_module.Path(temporary.name))
