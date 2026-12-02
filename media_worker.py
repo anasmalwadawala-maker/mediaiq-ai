@@ -5,6 +5,8 @@ import math
 import os
 import resource
 import subprocess
+
+from transcription_backend import transcribe_audio
 from pathlib import Path
 
 def apply_resource_limits():
@@ -25,11 +27,6 @@ def ocr_image(path):
     with Image.open(path) as image:
         return pytesseract.image_to_string(image).strip()
 
-def transcribe_audio(path):
-    from faster_whisper import WhisperModel
-    model = WhisperModel(os.getenv("WHISPER_MODEL", "base"), device="cpu", compute_type="int8", cpu_threads=2, num_workers=1)
-    segments, _ = model.transcribe(str(path), vad_filter=True, beam_size=1, condition_on_previous_text=False)
-    return " ".join(segment.text.strip() for segment in segments).strip()
 
 def run(kind, source, output_dir):
     result = {"ocr_text": "", "transcript": "", "video_frames_sampled": 0, "notes": []}
