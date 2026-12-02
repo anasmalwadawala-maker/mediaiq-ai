@@ -1,0 +1,101 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import os
+import subprocess
+
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
+
+APP_DIR = Path(__file__).parent
+MAX_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(100 * 1024 * 1024)))
+ALLOWED = {
+    ".png": "image", ".jpg": "image", ".jpeg": "image", ".webp": "image",
+    ".wav": "audio", ".mp3": "audio", ".m4a": "audio", ".ogg": "audio",
+    ".mp4": "video", ".mov": "video", ".webm": "video", ".mkv": "video",
+}
+app = FastAPI(title="MEDIAIQ AI", version="0.1.0")
+app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
+
+
+@app.get("/health")
+def health():
+    return {"ok": True, "service": "MEDIAIQ AI", "version": "0.1.0"}
+
+
+@app.get("/", response_class=HTMLResponse)
+def home():
+    return (APP_DIR / "templates" / "index.html").read_text(encoding="utf-8")
+
+
+def image_ocr(path: Path) -> str:
+    try:
+        from PIL import Image
+        import pytesseract
+        return pytesseract.image_to_string(Image.open(path)).strip()
+    except ImportError:
+        return "OCR unavailable: install Pillow and pytesseract, plus the Tesseract system binary."
+    except Exception as exc:
+        return f"OCR could not process this image: {type(exc).__name__}"
+
+
+def transcribe(path: Path) -> str:
+    try:
+        from faster_whisper import WhisperModel
+        model_name = os.getenv("WHISPER_MODEL", "base")
+        model = WhisperModel(model_name, device="cpu", compute_type="int8")
+        segments, _ = model.transcribe(str(path), vad_filter=True)
+        return " ".join(segment.text.strip() for segment in segments).strip()
+    except ImportError:
+        return "Transcription unavailable: install faster-whisper and FFmpeg."
+    except Exception as exc:
+        return f"Transcription could not complete: {type(exc).__name__}"
+
+
+def sample_video_frames(path: Path, output_dir: Path):
+    ffmpeg = os.getenv("FFMPEG_PATH", "ffmpeg")
+    pattern = str(output_dir / "frame-%02d.jpg")
+    try:
+        subprocess.run(
+            [ffmpeg, "-nostdin", "-v", "error", "-i", str(path),
+             "-vf", "fps=1/10,scale=1280:-1", "-frames:v", "12", pattern],
+            check=True, timeout=120, capture_output=True,
+        )
+    except (FileNotFoundError, subprocess.SubprocessError):
+        return []
+    return sorted(output_dir.glob("frame-*.jpg"))
+
+
+@app.post("/api/analyze")
+async def analyze(file: UploadFile = File(...)):
+    suffix = Path(file.filename or "").suffix.lower()
+    if suffix not in ALLOWED:
+        raise HTTPException(status_code=415, detail="Unsupported file type.")
+    content = await file.read(MAX_BYTES + 1)
+    if len(content) > MAX_BYTES:
+        raise HTTPException(status_code=413, detail=f"File exceeds {MAX_BYTES // (1024 * 1024)} MB limit.")
+    if not content:
+        raise HTTPException(status_code=400, detail="The uploaded file is empty.")
+
+    kind = ALLOWED[suffix]
+    with TemporaryDirectory(prefix="mediaiq-") as temp:
+        root = Path(temp)
+        source = root / ("upload" + suffix)
+        source.write_bytes(content)
+        report = {"filename": Path(file.filename or "upload").name, "type": kind,
+                  "size_bytes": len(content), "ocr_text": "", "transcript": "",
+                  "video_frames_sampled": 0, "notes": []}
+        if kind == "image":
+            report["ocr_text"] = image_ocr(source)
+        elif kind == "audio":
+            report["transcript"] = transcribe(source)
+        else:
+            report["transcript"] = transcribe(source)
+            frames = sample_video_frames(source, root)
+            report["video_frames_sampled"] = len(frames)
+            frame_text = [image_ocr(frame) for frame in frames]
+            report["ocr_text"] = "\n".join(t for t in frame_text if t).strip()
+            if not frames:
+                report["notes"].append("No video frames extracted. Check that FFmpeg is installed and the file is valid.")
+        report["notes"].append("Processing is local to this server. Temporary upload files are deleted after the request.")
+        return report
