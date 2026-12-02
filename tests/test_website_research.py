@@ -82,3 +82,24 @@ def test_missing_canonical_and_dates_are_empty():
     assert result["canonical_url"] == ""
     assert result["published_date"] == ""
     assert result["updated_date"] == ""
+
+
+def test_uses_open_graph_metadata_when_standard_metadata_is_missing():
+    html = """<html><head>
+    <meta property="og:title" content="Open Graph headline">
+    <meta property="og:description" content="Open Graph description for this page">
+    </head><body></body></html>"""
+    result = extract_page_research(html, "https://example.com/story")
+    assert result["title"] == "Open Graph headline"
+    assert result["description"] == "Open Graph description for this page"
+
+
+def test_standard_title_and_description_take_precedence_over_open_graph():
+    html = """<html><head><title>HTML title</title>
+    <meta name="description" content="Standard description">
+    <meta property="og:title" content="Social title">
+    <meta property="og:description" content="Social description">
+    </head></html>"""
+    result = extract_page_research(html)
+    assert result["title"] == "HTML title"
+    assert result["description"] == "Standard description"
