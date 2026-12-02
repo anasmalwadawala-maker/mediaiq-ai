@@ -37,7 +37,7 @@ def run(kind, source, output_dir):
     elif kind == "video":
         result["transcript"] = transcribe_audio(source)
         pattern = str(output_dir / "frame-%02d.jpg")
-        subprocess.run([os.getenv("FFMPEG_PATH", "ffmpeg"), "-nostdin", "-v", "error", "-i", str(source), "-vf", "fps=1/10,scale=1280:-1", "-frames:v", "12", "-strict", "unofficial", pattern], check=True, timeout=int(os.getenv("FFMPEG_TIMEOUT_SECONDS", "120")), capture_output=True)
+        subprocess.run([os.getenv("FFMPEG_PATH", "ffmpeg"), "-nostdin", "-protocol_whitelist", "file", "-v", "error", "-i", str(source), "-vf", "fps=1/10,scale=1280:-1", "-frames:v", "12", "-strict", "unofficial", pattern], check=True, timeout=int(os.getenv("FFMPEG_TIMEOUT_SECONDS", "120")), capture_output=True)
         frames = sorted(output_dir.glob("frame-*.jpg"))
         result["video_frames_sampled"] = len(frames)
         result["ocr_text"] = "\n".join(text for text in (ocr_image(frame) for frame in frames) if text).strip()
