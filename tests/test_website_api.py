@@ -117,3 +117,36 @@ def test_compare_sources_returns_attributed_text_comparison(monkeypatch):
     assert len(data["comparison"]) == 2
     assert "not independent fact verification" in data["research_type"]
     assert data["comparison"][0]["textual_matches"][0]["source_url"] == "https://beta.example/b"
+
+
+def test_compare_sources_rejects_more_than_three_urls():
+    response = client.post("/api/compare-sources", json={
+        "source_urls": [
+            "https://one.example/a", "https://two.example/b",
+            "https://three.example/c", "https://four.example/d"
+        ]
+    })
+    assert response.status_code == 422
+
+
+def test_compare_sources_rejects_unsafe_source_before_fetch(monkeypatch):
+    monkeypatch.setattr(app_module, "_allow_website_request", lambda _ip: True)
+    async def should_not_fetch(_url):
+        pytest.fail("Unsafe source must be rejected before network fetch")
+    monkeypatch.setattr(app_module, "fetch_public_html", should_not_fetch)
+    response = client.post("/api/compare-sources", json={
+        "source_urls": ["http://127.0.0.1/", "https://public.example/article"]
+    })
+    assert response.status_code == 400
+
+
+def test_compare_sources_respects_rate_limit(monkeypatch):
+    monkeypatch.setattr(app_module, "_allow_website_request", lambda _ip: False)
+    async def should_not_fetch(_url):
+        pytest.fail("Fetcher must not run when request is rate-limited")
+    monkeypatch.setattr(app_module, "fetch_public_html", should_not_fetch)
+    response = client.post("/api/compare-sources", json={
+        "source_urls": ["https://alpha.example/a", "https://beta.example/b"]
+    })
+    assert response.status_code == 429
+    assert response.headers["retry-after"] == "60"
