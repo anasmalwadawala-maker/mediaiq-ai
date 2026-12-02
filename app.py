@@ -7,8 +7,8 @@ from collections import defaultdict, deque
 from threading import Lock
 import time
 
-from website_fetch import fetch_public_html
-from website_research import extract_page_research
+from website_fetch import fetch_public_html, validate_public_url
+from website_research import extract_page_research, compare_source_briefs
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
@@ -33,6 +33,10 @@ _website_rate_lock = Lock()
 
 class WebsiteResearchRequest(BaseModel):
     url: str = Field(min_length=1, max_length=2048)
+
+
+class SourceComparisonRequest(BaseModel):
+    source_urls: list[str] = Field(min_length=2, max_length=3)
 
 
 def _allow_website_request(client_ip: str, now: float | None = None) -> bool:
@@ -85,6 +89,44 @@ async def research_website(payload: WebsiteResearchRequest, request: Request):
     except Exception as exc:
         # Avoid exposing internal network or parser details to the caller.
         raise HTTPException(status_code=502, detail="The webpage could not be safely retrieved.") from exc
+
+
+@app.post("/api/compare-sources")
+async def compare_sources(payload: SourceComparisonRequest, request: Request):
+    client_ip = request.client.host if request.client else "unknown"
+    if not _allow_website_request(client_ip):
+        raise HTTPException(status_code=429, detail="Website research limit reached. Try again in about one minute.", headers={"Retry-After": "60"})
+    from urllib.parse import urlsplit
+    domains = []
+    for url in payload.source_urls:
+        try:
+            safe_url = validate_public_url(url.strip())
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        domains.append(urlsplit(safe_url).hostname)
+    if len(set(domains)) != len(domains):
+        raise HTTPException(status_code=422, detail="Provide sources from different hostnames for comparison.")
+    briefs = []
+    for url in payload.source_urls:
+        try:
+            html, source_url = await fetch_public_html(url.strip())
+            briefs.append(extract_page_research(html, source_url=source_url))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail="A comparison source could not be safely retrieved.") from exc
+    return {
+        "sources": briefs,
+        "comparison": compare_source_briefs(briefs),
+        "retrieved_at": datetime.now(timezone.utc).isoformat(),
+        "research_type": "cross-page text comparison; not independent fact verification",
+        "limitations": [
+            "Different hostnames do not prove editorial or ownership independence.",
+            "Text similarity indicates overlapping wording or topics, not factual agreement or truth.",
+            "A lack of matching text does not mean a claim is false.",
+            "Check original documents, dates, methods and primary evidence before relying on a claim.",
+        ],
+    }
 
 
 def image_ocr(path: Path) -> str:
