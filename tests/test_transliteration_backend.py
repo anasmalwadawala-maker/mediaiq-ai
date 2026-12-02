@@ -84,3 +84,20 @@ def test_unrecognized_or_other_script_text_is_preserved(monkeypatch):
         lambda: pytest.fail("no supported script tokens should load model")
     )
     assert backend.transliterate_to_roman("English text 123!", "hi") == "English text 123!"
+
+
+def test_urdu_extended_letters_are_transliterated_and_punctuation_preserved(monkeypatch):
+    engine = FakeEngine()
+    monkeypatch.setattr(backend, "_load_engine", lambda: engine)
+
+    source = "پاکستان، لاہور، لڑکی اور بڑے؟"
+    result = backend.transliterate_to_roman(source, "ur")
+
+    assert result == (
+        "roman-پاکستان، roman-لاہور، roman-لڑکی roman-اور "
+        "roman-بڑے؟"
+    )
+    assert [call[0] for call in engine.calls] == [
+        "پاکستان", "لاہور", "لڑکی", "اور", "بڑے"
+    ]
+
