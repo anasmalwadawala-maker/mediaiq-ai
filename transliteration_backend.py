@@ -12,7 +12,7 @@ from functools import lru_cache
 MAX_TRANSLITERATION_CHARS = 50_000
 
 # Preserve whitespace and punctuation exactly; only transliterate script words.
-_TOKEN_RE = re.compile(r"(\s+|[\u0900-\u097F]+|[\u0600-\u06FF]+|[^\s\u0900-\u097F\u0600-\u06FF]+)")
+_TOKEN_RE = re.compile(r"(\s+|[\u0900-\u097F]+|[\u0621-\u064A\u066E-\u06D3\u06FA-\u06FC\u064B-\u065F\u0670]+|[^\s\u0900-\u097F\u0621-\u064A\u066E-\u06D3\u06FA-\u06FC\u064B-\u065F\u0670]+)")
 
 
 @lru_cache(maxsize=1)
@@ -46,7 +46,7 @@ def transliterate_to_roman(text: str, language: str) -> str:
     expected_range = (
         re.compile(r"^[\u0900-\u097F]+$")
         if language == "hi"
-        else re.compile(r"^[\u0600-\u06FF]+$")
+        else re.compile(r"^[\u0621-\u064A\u066E-\u06D3\u06FA-\u06FC\u064B-\u065F\u0670]+$")
     )
     output = []
     for token in _TOKEN_RE.findall(text):
