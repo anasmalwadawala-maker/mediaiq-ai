@@ -23,7 +23,7 @@ _DATE_KEYS = {
 
 
 def _clean(value: str) -> str:
-    return re.sub(r"\\s+", " ", unescape(value)).strip()
+    return re.sub(r"\s+", " ", unescape(value)).strip()
 
 
 class _PageParser(HTMLParser):
@@ -147,7 +147,7 @@ def extract_page_research(html: str, source_url: str = "") -> dict:
     paragraphs = list(dict.fromkeys(parser.paragraphs))[:30]
     headings = parser.headings[:40]
     text = " ".join(paragraphs)
-    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\\s+", text) if s.strip()]
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text) if s.strip()]
     canonical = urljoin(source_url, parser.canonical_url) if parser.canonical_url and source_url else parser.canonical_url
     return {
         "source_url": source_url,
