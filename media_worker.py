@@ -56,8 +56,9 @@ def _transcribe_with_optional_roman(text_result: dict, notes: list) -> dict:
     if language in {"hi", "ur"} and transcript:
         try:
             result["transcript_roman"] = transliterate_to_roman(transcript, language)
-        except RuntimeError:
-            # Transliteration is optional until its model/dependencies are installed.
+        except Exception:
+            # Keep the original transcript safe if the optional model is absent
+            # or fails to load/infer within this worker's resource limits.
             notes.append(
                 "Roman transliteration is unavailable; the original transcript is preserved."
             )
