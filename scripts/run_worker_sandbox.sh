@@ -25,6 +25,10 @@ fi
 source_file="$(cd "$(dirname "$source_arg")" && pwd)/$(basename "$source_arg")"
 mkdir -p "$output_arg"
 output_dir="$(cd "$output_arg" && pwd)"
+if [[ -n "$(find "$output_dir" -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
+  echo "Output directory must be empty and disposable." >&2
+  exit 2
+fi
 chmod 0777 "$output_dir"
 
 if [[ "$runtime" == "docker" ]]; then
