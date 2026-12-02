@@ -22,6 +22,7 @@ def test_accepts_domain_and_removes_fragment():
 class FakeLoop:
     def __init__(self, answers):
         self.answers = answers
+
     async def getaddrinfo(self, *args, **kwargs):
         return self.answers
 
@@ -40,7 +41,8 @@ async def test_resolver_pins_vetted_public_answer(monkeypatch):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("ip", [
     "127.0.0.1", "10.0.0.1", "172.16.0.1", "192.168.1.1",
-    "169.254.169.254", "::1", "fc00::1", "fe80::1", "224.0.0.1", "0.0.0.0",
+    "169.254.169.254", "::1", "fc00::1", "fe80::1", "224.0.0.1",
+    "0.0.0.0", "::ffff:127.0.0.1",
 ])
 async def test_resolver_rejects_non_public_addresses(monkeypatch, ip):
     family = socket.AF_INET6 if ":" in ip else socket.AF_INET
