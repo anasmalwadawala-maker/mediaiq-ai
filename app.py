@@ -4,7 +4,7 @@ import os
 import subprocess
 from datetime import datetime, timezone
 from collections import defaultdict, deque
-from threading import Lock
+from threading import BoundedSemaphore, Lock
 import time
 import math
 
@@ -23,6 +23,8 @@ MAX_IMAGE_PIXELS = int(os.getenv("MAX_IMAGE_PIXELS", "40000000"))
 FFMPEG_TIMEOUT_SECONDS = int(os.getenv("FFMPEG_TIMEOUT_SECONDS", "120"))
 FFPROBE_TIMEOUT_SECONDS = int(os.getenv("FFPROBE_TIMEOUT_SECONDS", "10"))
 MAX_MEDIA_DURATION_SECONDS = int(os.getenv("MAX_MEDIA_DURATION_SECONDS", "900"))
+MAX_CONCURRENT_ANALYSES = max(1, int(os.getenv("MAX_CONCURRENT_ANALYSES", "1")))
+_analysis_semaphore = BoundedSemaphore(MAX_CONCURRENT_ANALYSES)
 ALLOWED = {
     ".png": "image", ".jpg": "image", ".jpeg": "image", ".webp": "image",
     ".wav": "audio", ".mp3": "audio", ".m4a": "audio", ".ogg": "audio",
@@ -257,28 +259,34 @@ async def analyze(file: UploadFile = File(...)):
             _validate_upload_content(suffix, source)
         except ValueError as exc:
             raise HTTPException(status_code=415, detail=str(exc)) from exc
-        report = {"filename": Path(file.filename or "upload").name, "type": kind,
-                  "size_bytes": total_bytes, "ocr_text": "", "transcript": "",
-                  "video_frames_sampled": 0, "notes": []}
-        if kind in {"audio", "video"}:
-            try:
-                duration = probe_media_duration(source)
-            except RuntimeError as exc:
-                raise HTTPException(status_code=503, detail=str(exc)) from exc
-            if duration > MAX_MEDIA_DURATION_SECONDS:
-                raise HTTPException(status_code=413, detail=f"Media exceeds the {MAX_MEDIA_DURATION_SECONDS // 60}-minute duration limit.")
-            report["duration_seconds"] = round(duration, 2)
-        if kind == "image":
-            report["ocr_text"] = image_ocr(source)
-        elif kind == "audio":
-            report["transcript"] = transcribe(source)
-        else:
-            report["transcript"] = transcribe(source)
-            frames = sample_video_frames(source, root)
-            report["video_frames_sampled"] = len(frames)
-            frame_text = [image_ocr(frame) for frame in frames]
-            report["ocr_text"] = "\n".join(t for t in frame_text if t).strip()
-            if not frames:
-                report["notes"].append("No video frames extracted. Check that FFmpeg is installed and the file is valid.")
-        report["notes"].append("Processing is local to this server. Temporary upload files are deleted after the request.")
-        return report
+        if not _analysis_semaphore.acquire(blocking=False):
+            raise HTTPException(status_code=503, detail="Media analysis is busy. Please retry shortly.", headers={"Retry-After": "15"})
+        try:
+            report = {"filename": Path(file.filename or "upload").name, "type": kind,
+                      "size_bytes": total_bytes, "ocr_text": "", "transcript": "",
+                      "video_frames_sampled": 0, "notes": []}    
+            if kind in {"audio", "video"}:
+                try:
+                    duration = probe_media_duration(source)
+                except RuntimeError as exc:
+                    raise HTTPException(status_code=503, detail=str(exc)) from exc
+                if duration > MAX_MEDIA_DURATION_SECONDS:
+                    raise HTTPException(status_code=413, detail=f"Media exceeds the {MAX_MEDIA_DURATION_SECONDS // 60}-minute duration limit.")
+                report["duration_seconds"] = round(duration, 2)
+            if kind == "image":
+                report["ocr_text"] = image_ocr(source)
+            elif kind == "audio":
+                report["transcript"] = transcribe(source)
+            else:
+                report["transcript"] = transcribe(source)
+                frames = sample_video_frames(source, root)
+                report["video_frames_sampled"] = len(frames)
+                frame_text = [image_ocr(frame) for frame in frames]
+                report["ocr_text"] = "\n".join(t for t in frame_text if t).strip()
+                if not frames:
+                    report["notes"].append("No video frames extracted. Check that FFmpeg is installed and the file is valid.")
+            report["notes"].append("Processing is local to this server. Temporary upload files are deleted after the request.")
+            return report
+    
+        finally:
+            _analysis_semaphore.release()
