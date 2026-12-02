@@ -17,6 +17,7 @@ from transcription_backend import transcribe_audio_with_metadata
 CASES = [
     ("hindi", "hi", "नमस्ते। आज हम MEDIAIQ AI का परीक्षण कर रहे हैं।"),
     ("english", "en", "Hello. We are testing the MEDIAIQ AI transcription system."),
+    ("hinglish", "hi", "नमस्ते, today we are testing MEDIAIQ AI और यह एक Hinglish test है।"),
 ]
 
 
