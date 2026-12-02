@@ -266,3 +266,47 @@ def compare_source_briefs(briefs: list[dict]) -> list[dict]:
                 "interpretation": "Text overlap only; this does not establish factual corroboration.",
             })
     return comparisons
+
+
+
+def detect_source_overlap(briefs: list[dict]) -> list[dict]:
+    """Flag exact canonical-URL or near-identical extracted text across pages.
+
+    This detects observable overlap only; it cannot identify copying, ownership,
+    editorial independence, or which page is original.
+    """
+    def normalize_url(value):
+        from urllib.parse import urldefrag, urlsplit, urlunsplit
+        if not value:
+            return ""
+        parts = urlsplit(value.strip())
+        if not parts.scheme or not parts.netloc:
+            return value.strip().rstrip("/")
+        return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), parts.path.rstrip("/") or "/", parts.query, ""))
+
+    def content_tokens(brief):
+        text = " ".join(brief.get("key_content", [])).lower()
+        return set(re.findall(r"[a-z0-9]{3,}", text))
+
+    results = []
+    for i, left in enumerate(briefs):
+        for right in briefs[i + 1:]:
+            left_url = normalize_url(left.get("canonical_url") or left.get("source_url", ""))
+            right_url = normalize_url(right.get("canonical_url") or right.get("source_url", ""))
+            same_canonical = bool(left_url and left_url == right_url)
+            a, b = content_tokens(left), content_tokens(right)
+            overlap = len(a & b) / len(a | b) if a and b else 0.0
+            if same_canonical or overlap >= 0.9:
+                results.append({
+                    "source_a": left.get("source_url", ""),
+                    "source_b": right.get("source_url", ""),
+                    "same_canonical_url": same_canonical,
+                    "text_overlap": round(overlap, 3),
+                    "status": "same_canonical_url" if same_canonical else "near_duplicate_extracted_text",
+                    "interpretation": (
+                        "Pages expose the same canonical URL; this does not establish which page is authoritative."
+                        if same_canonical else
+                        "Extracted wording is highly similar; this does not establish copying, ownership or source independence."
+                    ),
+                })
+    return results
