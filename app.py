@@ -18,6 +18,8 @@ from fastapi.staticfiles import StaticFiles
 
 APP_DIR = Path(__file__).parent
 MAX_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(100 * 1024 * 1024)))
+MAX_IMAGE_PIXELS = int(os.getenv("MAX_IMAGE_PIXELS", "40000000"))
+FFMPEG_TIMEOUT_SECONDS = int(os.getenv("FFMPEG_TIMEOUT_SECONDS", "120"))
 ALLOWED = {
     ".png": "image", ".jpg": "image", ".jpeg": "image", ".webp": "image",
     ".wav": "audio", ".mp3": "audio", ".m4a": "audio", ".ogg": "audio",
@@ -67,6 +69,9 @@ def _validate_upload_content(suffix: str, content: bytes) -> None:
                 expected = {".jpg": "JPEG", ".jpeg": "JPEG"}.get(suffix, suffix[1:].upper())
                 if image.format != expected:
                     raise ValueError("The file content does not match its image extension.")
+                width, height = image.size
+                if width < 1 or height < 1 or width * height > MAX_IMAGE_PIXELS:
+                    raise ValueError("Image dimensions exceed the configured processing limit.")
                 image.verify()
         except ValueError:
             raise
@@ -195,7 +200,7 @@ def sample_video_frames(path: Path, output_dir: Path):
         subprocess.run(
             [ffmpeg, "-nostdin", "-v", "error", "-i", str(path),
              "-vf", "fps=1/10,scale=1280:-1", "-frames:v", "12", pattern],
-            check=True, timeout=120, capture_output=True,
+            check=True, timeout=FFMPEG_TIMEOUT_SECONDS, capture_output=True,
         )
     except (FileNotFoundError, subprocess.SubprocessError):
         return []
