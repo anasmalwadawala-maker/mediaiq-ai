@@ -61,7 +61,7 @@ def test_rejects_image_exceeding_pixel_limit(monkeypatch):
 def test_media_duration_probe_parses_duration(monkeypatch, tmp_path):
     import app as app_module
     class Result:
-        stdout = "123.5\n"
+        stdout = '{"duration": 123.5}'
     captured = {}
     def fake_run(command, **kwargs):
         captured["command"] = command
@@ -71,9 +71,11 @@ def test_media_duration_probe_parses_duration(monkeypatch, tmp_path):
     monkeypatch.setattr(app_module, "FFPROBE_TIMEOUT_SECONDS", 4)
     assert app_module.probe_media_duration(tmp_path / "clip.mp3") == 123.5
     assert captured["timeout"] == 4
-    assert "-show_entries" in captured["command"]
-    assert captured["command"][1:3] == ["-protocol_whitelist", "file"]
-
+    assert captured["command"][0] == app_module.sys.executable
+    assert captured["command"][1].endswith("media_probe_worker.py")
+    assert captured["env"] == {"PATH": app_module.os.defpath, "LANG": "C", "LC_ALL": "C"}
+    assert captured["stdin"] == app_module.subprocess.DEVNULL
+    assert captured["close_fds"] is True
 
 def test_media_duration_probe_fails_closed_when_ffprobe_missing(monkeypatch, tmp_path):
     import app as app_module
