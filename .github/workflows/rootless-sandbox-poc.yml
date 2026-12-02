@@ -70,6 +70,8 @@ jobs:
           from pathlib import Path
 
           assert os.geteuid() == 65532, os.geteuid()
+          root_mount = next(line.split() for line in Path("/proc/mounts").read_text().splitlines() if line.split()[1] == "/")
+          assert "ro" in root_mount[3].split(","), root_mount
           memory = int(Path("/sys/fs/cgroup/memory.max").read_text().strip())
           assert 0 < memory <= 1024 * 1024 * 1024, memory
           cpu_quota, cpu_period = map(int, Path("/sys/fs/cgroup/cpu.max").read_text().split())
