@@ -3,9 +3,12 @@ import asyncio
 import ipaddress
 import socket
 from urllib.parse import urlsplit
+from urllib.robotparser import RobotFileParser
 import aiohttp
 
 MAX_HTML_BYTES = 2 * 1024 * 1024
+MAX_ROBOTS_BYTES = 512 * 1024
+_USER_AGENT_TOKEN = "MEDIAIQ-AI-Research"
 _ALLOWED_TYPES = {"text/html", "application/xhtml+xml"}
 _PORTS = {"http": 80, "https": 443}
 
@@ -83,6 +86,43 @@ class PublicOnlyResolver(aiohttp.abc.AbstractResolver):
         return None
 
 
+async def _robots_permits(session, safe_url: str) -> bool:
+    """Fail closed when robots policy cannot be safely established."""
+    parts = urlsplit(safe_url)
+    robots_url = f"{parts.scheme}://{parts.netloc}/robots.txt"
+    try:
+        async with session.get(
+            robots_url, allow_redirects=False, max_redirects=0
+        ) as response:
+            if 300 <= response.status < 400:
+                raise ValueError("The website redirects its robots.txt; access was blocked.")
+            if response.status in {401, 403} or response.status >= 500:
+                raise ValueError("The website's robots.txt policy could not be confirmed; access was blocked.")
+            if response.status in {404, 410}:
+                return True
+            if 400 <= response.status < 500:
+                return True
+            if response.status != 200:
+                raise ValueError("The website's robots.txt policy could not be confirmed; access was blocked.")
+            declared = response.content_length
+            if declared is not None and declared > MAX_ROBOTS_BYTES:
+                raise ValueError("The website's robots.txt exceeds the 512 KB limit.")
+            chunks, total = [], 0
+            async for chunk in response.content.iter_chunked(16384):
+                total += len(chunk)
+                if total > MAX_ROBOTS_BYTES:
+                    raise ValueError("The website's robots.txt exceeds the 512 KB limit.")
+                chunks.append(chunk)
+            text = b"".join(chunks).decode("utf-8", errors="replace")
+    except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
+        raise ValueError("Could not safely check the website's robots.txt; access was blocked.") from exc
+
+    parser = RobotFileParser()
+    parser.set_url(robots_url)
+    parser.parse(text.splitlines())
+    return parser.can_fetch(_USER_AGENT_TOKEN, safe_url)
+
+
 async def fetch_public_html(url: str) -> tuple[str, str]:
     safe_url = validate_public_url(url)
     timeout = aiohttp.ClientTimeout(total=12, connect=5, sock_read=7)
@@ -94,6 +134,8 @@ async def fetch_public_html(url: str) -> tuple[str, str]:
         auto_decompress=True,
         headers={"User-Agent": "MEDIAIQ-AI-Research/0.1"},
     ) as session:
+        if not await _robots_permits(session, safe_url):
+            raise ValueError("The website's robots.txt disallows this page.")
         async with session.get(safe_url, allow_redirects=False, max_redirects=0) as response:
             if 300 <= response.status < 400:
                 raise ValueError("Redirects are disabled for safety.")
