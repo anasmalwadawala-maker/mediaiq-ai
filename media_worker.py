@@ -70,5 +70,12 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as exc:
-        print(json.dumps({"error": type(exc).__name__}))
+        # Detailed subprocess diagnostics are opt-in for CI tests only.
+        if os.getenv("MEDIAIQ_WORKER_TEST_DEBUG") == "1":
+            detail = getattr(exc, "stderr", b"")
+            if isinstance(detail, bytes):
+                detail = detail.decode("utf-8", "replace")
+            print(json.dumps({"error": type(exc).__name__, "detail": str(detail)[:2000]}))
+        else:
+            print(json.dumps({"error": type(exc).__name__}))
         raise SystemExit(1)
