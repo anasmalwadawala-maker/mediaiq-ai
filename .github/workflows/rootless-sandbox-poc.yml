@@ -61,6 +61,7 @@ jobs:
       - name: Verify container isolation and cgroup limits
         run: |
           podman run --rm \
+            -i \
             --network none \
             --read-only \
             --user 65532:65532 \
