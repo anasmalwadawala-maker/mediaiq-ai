@@ -167,8 +167,42 @@ def test_analysis_semaphore_is_released_after_processing(monkeypatch):
     from PIL import Image
     image_buffer = BytesIO()
     Image.new("RGB", (2, 2), "white").save(image_buffer, format="PNG")
-    monkeypatch.setattr(app_module, "image_ocr", lambda path: "sample text")
+    monkeypatch.setattr(app_module, "run_isolated_media_worker", lambda kind, source, output_dir: {"ocr_text": "sample text", "transcript": "", "video_frames_sampled": 0, "notes": []})
     response = client.post("/api/analyze", files={"file": ("tiny.png", image_buffer.getvalue(), "image/png")})
     assert response.status_code == 200
     assert app_module._analysis_semaphore.acquire(blocking=False)
     app_module._analysis_semaphore.release()
+
+
+def test_worker_runner_returns_structured_result(monkeypatch, tmp_path):
+    import app as app_module
+    class FakeProcess:
+        pid = 12345
+        returncode = 0
+        def communicate(self, timeout):
+            assert timeout == 240
+            return ('{"ocr_text":"ok","transcript":"","video_frames_sampled":0,"notes":[]}', None)
+    monkeypatch.setattr(app_module.subprocess, "Popen", lambda *args, **kwargs: FakeProcess())
+    result = app_module.run_isolated_media_worker("image", tmp_path / "upload.png", tmp_path)
+    assert result["ocr_text"] == "ok"
+
+
+def test_worker_runner_kills_process_group_on_timeout(monkeypatch, tmp_path):
+    import app as app_module
+    class FakeProcess:
+        pid = 12345
+        def communicate(self, timeout):
+            raise app_module.subprocess.TimeoutExpired("worker", timeout)
+        def wait(self):
+            self.waited = True
+    process = FakeProcess()
+    killed = []
+    monkeypatch.setattr(app_module.subprocess, "Popen", lambda *args, **kwargs: process)
+    monkeypatch.setattr(app_module.os, "killpg", lambda pid, sig: killed.append((pid, sig)))
+    try:
+        app_module.run_isolated_media_worker("image", tmp_path / "upload.png", tmp_path)
+    except RuntimeError as exc:
+        assert "execution time limit" in str(exc)
+    else:
+        raise AssertionError("Expected worker timeout")
+    assert killed and process.waited
