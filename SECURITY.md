@@ -43,3 +43,10 @@
 - The worker receives a restricted environment allowlist rather than inheriting arbitrary application environment variables. Returned OCR/transcript fields are truncated, and the API rejects worker output larger than 256 KiB.
 - The worker currently requires POSIX resource limits. It is not a complete sandbox: network isolation, a dedicated non-root OS identity, container/cgroup enforcement, filesystem mount restrictions, shared admission control and production integration testing remain required.
 - The default virtual-address-space ceiling is 6 GiB; actual compatibility with faster-whisper/CTranslate2 and target deployment memory limits must be validated. Do not treat this as a verified production memory budget.
+
+
+## ffprobe helper isolation (development)
+- Media duration probing now runs in a separate Python child process instead of executing ffprobe directly inside the API process.
+- The helper applies POSIX CPU-time (5-second soft / 6-second hard), address-space (512 MiB), output-file-size (1 MiB) and open-file (32) limits before launching ffprobe. The parent retains its configurable wall-clock timeout.
+- The helper passes only a minimal environment (PATH, locale, and an optional administrator-configured FFPROBE_PATH) and keeps the local-file protocol restriction.
+- This is process separation plus resource limiting, not an OS security sandbox. The helper still runs under the same OS identity and can access files permitted to that identity. Network namespace isolation, non-root identity, restricted mounts and container/cgroup controls remain required before public deployment.
