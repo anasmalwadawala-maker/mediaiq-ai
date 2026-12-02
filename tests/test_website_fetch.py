@@ -178,7 +178,7 @@ async def test_fetcher_returns_html_and_source_url(monkeypatch):
 async def test_fetcher_blocks_page_disallowed_by_robots_txt(monkeypatch):
     robots = FakeResponse(
         status=200, content_type="text/plain",
-        body=b"User-agent: *\\nDisallow: /private"
+        body=b"User-agent: *\nDisallow: /private"
     )
     page = FakeResponse(body=b"<title>Should not be fetched</title>")
     session = patch_transport(monkeypatch, page, robots=robots)
@@ -192,7 +192,7 @@ async def test_fetcher_blocks_page_disallowed_by_robots_txt(monkeypatch):
 async def test_fetcher_allows_page_permitted_by_robots_txt(monkeypatch):
     robots = FakeResponse(
         status=200, content_type="text/plain",
-        body=b"User-agent: *\\nDisallow: /private\\nAllow: /public"
+        body=b"User-agent: *\nDisallow: /private\nAllow: /public"
     )
     page = FakeResponse(body=b"<title>Allowed</title>")
     session = patch_transport(monkeypatch, page, robots=robots)
