@@ -9,7 +9,7 @@ def test_probe_uses_local_file_protocol_and_bounded_timeout(monkeypatch, tmp_pat
     captured = {}
 
     class Result:
-        stdout = "42.25\\n"
+        stdout = "42.25\n"
 
     def fake_run(command, **kwargs):
         captured["command"] = command
