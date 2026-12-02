@@ -100,18 +100,18 @@ jobs:
 
           # Exercise RLIMIT_AS in a dedicated child so the limit does not
           # constrain Python startup for the later CPU and PID tests.
+          memory_probe = "\\n".join([
+              "import resource",
+              "resource.setrlimit(resource.RLIMIT_AS, (128 * 1024 * 1024, 128 * 1024 * 1024))",
+              "try:",
+              "    bytearray(256 * 1024 * 1024)",
+              "except MemoryError:",
+              "    print('PASS: per-process memory limit rejected oversized allocation')",
+              "else:",
+              "    raise SystemExit(1)",
+          ])
           memory_child = subprocess.run(
-              [
-                  sys.executable,
-                  "-c",
-                  "import resource; "
-                  "resource.setrlimit(resource.RLIMIT_AS, "
-                  "(128 * 1024 * 1024, 128 * 1024 * 1024)); "
-                  "import sys; "
-                  "try: bytearray(256 * 1024 * 1024)\n"
-                  "except MemoryError: print('PASS: per-process memory limit rejected oversized allocation')\n"
-                  "else: raise SystemExit(1)",
-              ],
+              [sys.executable, "-c", memory_probe],
               capture_output=True,
               text=True,
               timeout=5,
