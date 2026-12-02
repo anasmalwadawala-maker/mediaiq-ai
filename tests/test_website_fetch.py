@@ -203,7 +203,7 @@ async def test_fetcher_allows_page_permitted_by_robots_txt(monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("status", [301, 403, 503])
+@pytest.mark.parametrize("status", [301, 403, 408, 429, 503])
 async def test_fetcher_fails_closed_when_robots_policy_is_unavailable(monkeypatch, status):
     robots = FakeResponse(status=status, content_type="text/plain", body=b"")
     page = FakeResponse(body=b"<title>Must not be fetched</title>")
