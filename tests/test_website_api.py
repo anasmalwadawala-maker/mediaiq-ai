@@ -173,3 +173,26 @@ def test_compare_sources_returns_numeric_comparison(monkeypatch):
     assert data["numeric_comparison"][0]["status"] == "potential_numeric_discrepancy"
     assert data["numeric_comparison"][0]["source_a"]["url"] == "https://alpha.example/a"
     assert "does not establish which value is correct" in data["numeric_comparison"][0]["interpretation"]
+
+
+
+def test_compare_sources_exposes_duplicate_overlap_and_period_aware_numeric_results(monkeypatch):
+    monkeypatch.setattr(app_module, "_allow_website_request", lambda _ip: True)
+
+    async def fake_fetch(url):
+        if "alpha.example" in url:
+            body = "<p>The report recorded revenue of 120 million USD in Q1 2025. The regional development programme created thousands of new employment opportunities across the district.</p>"
+        else:
+            body = "<p>The report recorded revenue of 150 million USD in Q2 2025. The regional development programme created thousands of new employment opportunities across the district.</p>"
+        return body, url
+
+    monkeypatch.setattr(app_module, "fetch_public_html", fake_fetch)
+    response = client.post("/api/compare-sources", json={
+        "source_urls": ["https://alpha.example/a", "https://beta.example/b"]
+    })
+    assert response.status_code == 200
+    data = response.json()
+    assert data["source_overlap"]
+    assert data["source_overlap"][0]["status"] == "near_duplicate_extracted_text"
+    assert data["numeric_comparison"]
+    assert all(item["status"] == "not_directly_comparable" for item in data["numeric_comparison"])
