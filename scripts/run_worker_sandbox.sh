@@ -22,14 +22,11 @@ if ! command -v "$runtime" >/dev/null 2>&1; then
   exit 2
 fi
 
-source_file="$(cd "$(dirname "$source_arg")" && pwd)/$(basename "$source_arg")"
-mkdir -p "$output_arg"
-output_dir="$(cd "$output_arg" && pwd)"
-if [[ -n "$(find "$output_dir" -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
-  echo "Output directory must be empty and disposable." >&2
+if [[ ! -r "$source_arg" ]]; then
+  echo "Input media file must be readable." >&2
   exit 2
 fi
-chmod 0777 "$output_dir"
+source_file="$(cd "$(dirname "$source_arg")" && pwd)/$(basename "$source_arg")"
 
 if [[ "$runtime" == "docker" ]]; then
   security_options="$("$runtime" info --format '{{json .SecurityOptions}}')"
@@ -48,6 +45,14 @@ else
   exit 2
 fi
 
+mkdir -p "$output_arg"
+output_dir="$(cd "$output_arg" && pwd)"
+if [[ -n "$(find "$output_dir" -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
+  echo "Output directory must be empty and disposable." >&2
+  exit 2
+fi
+chmod 0777 "$output_dir"
+
 "$runtime" run --rm \
   --network none \
   --read-only \
@@ -58,8 +63,8 @@ fi
   --memory 1g \
   --cpus 1 \
   --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
-  --mount "type=bind,source=$source_file,target=/input/media,readonly" \
-  --mount "type=bind,source=$output_dir,target=/output" \
+  --mount "type=bind,source=$source_file,target=/input/media,ro" \
+  --mount "type=bind,source=$output_dir,target=/output,rw" \
   --env WORKER_CPU_SECONDS=30 \
   --env WORKER_MEMORY_BYTES=805306368 \
   --env WORKER_FILE_BYTES=67108864 \
