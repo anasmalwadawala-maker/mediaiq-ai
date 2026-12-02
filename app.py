@@ -197,7 +197,11 @@ def run_isolated_media_worker(kind: str, source: Path, output_dir: Path) -> dict
     worker_script = Path(__file__).with_name("media_worker.py")
     command = [sys.executable, str(worker_script), "--kind", kind, "--source", str(source), "--output-dir", str(output_dir)]
     timeout = int(os.getenv("WORKER_TIMEOUT_SECONDS", "240"))
-    process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True, close_fds=True)
+    allowed_env_keys = ("PATH", "LANG", "LC_ALL", "WHISPER_MODEL", "FFMPEG_PATH", "FFMPEG_TIMEOUT_SECONDS", "WORKER_CPU_SECONDS", "WORKER_MEMORY_BYTES", "WORKER_FILE_BYTES", "HF_HOME", "XDG_CACHE_HOME")
+    worker_env = {key: os.environ[key] for key in allowed_env_keys if key in os.environ}
+    worker_env.setdefault("PATH", os.defpath)
+    worker_env["OMP_NUM_THREADS"] = "2"
+    process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True, close_fds=True, cwd=str(output_dir), env=worker_env)
     try:
         stdout, _ = process.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -209,6 +213,8 @@ def run_isolated_media_worker(kind: str, source: Path, output_dir: Path) -> dict
         raise RuntimeError("Media worker exceeded its execution time limit.")
     if process.returncode != 0:
         raise RuntimeError("Media worker failed to process this file.")
+    if len(stdout.encode("utf-8")) > 256 * 1024:
+        raise RuntimeError("Media worker output exceeded the response size limit.")
     try:
         result = json.loads(stdout)
     except (TypeError, json.JSONDecodeError) as exc:
