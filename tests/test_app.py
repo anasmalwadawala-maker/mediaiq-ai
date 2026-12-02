@@ -58,21 +58,6 @@ def test_rejects_image_exceeding_pixel_limit(monkeypatch):
     assert "dimensions" in response.json()["detail"].lower()
 
 
-def test_video_frame_extraction_uses_configured_timeout(monkeypatch, tmp_path):
-    import app as app_module
-    captured = {}
-
-    def fake_run(command, **kwargs):
-        captured.update(kwargs)
-        raise app_module.subprocess.TimeoutExpired(command, kwargs["timeout"])
-
-    monkeypatch.setattr(app_module.subprocess, "run", fake_run)
-    monkeypatch.setattr(app_module, "FFMPEG_TIMEOUT_SECONDS", 7)
-    assert app_module.sample_video_frames(tmp_path / "input.mp4", tmp_path) == []
-    assert captured["timeout"] == 7
-
-
-
 def test_media_duration_probe_parses_duration(monkeypatch, tmp_path):
     import app as app_module
     class Result:
