@@ -10,7 +10,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     TESSERACT_LANGUAGES=eng+hin+urd
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg tesseract-ocr tesseract-ocr-hin tesseract-ocr-urd \
+    && apt-get install -y --no-install-recommends ffmpeg tesseract-ocr tesseract-ocr-guj tesseract-ocr-hin tesseract-ocr-urd \
     && rm -rf /var/lib/apt/lists/* \
     && python -m pip install --no-cache-dir --disable-pip-version-check \
        "Pillow>=10,<13" "pytesseract>=0.3.13,<0.4" \
