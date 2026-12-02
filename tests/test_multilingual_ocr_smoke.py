@@ -47,4 +47,7 @@ def test_real_tesseract_can_process_indic_script(
 
     recognized = media_worker.ocr_image(image_path)
     assert isinstance(recognized, str)
-    assert recognized.strip(), f"Tesseract returned no text for {language}"
+    normalized = " ".join(recognized.split())
+    assert normalized == sample, (
+        f"{language} OCR mismatch: expected {sample!r}, got {normalized!r}"
+    )
