@@ -1,0 +1,72 @@
+name: Rootless media sandbox proof of concept
+
+on:
+  push:
+    branches:
+      - security/isolated-ffprobe-worker
+    paths:
+      - "sandbox/**"
+      - "scripts/run_worker_sandbox.sh"
+      - "media_worker.py"
+      - "transcription_backend.py"
+      - ".github/workflows/rootless-sandbox-poc.yml"
+  pull_request:
+    paths:
+      - "sandbox/**"
+      - "scripts/run_worker_sandbox.sh"
+      - "media_worker.py"
+      - "transcription_backend.py"
+      - ".github/workflows/rootless-sandbox-poc.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  rootless-podman-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install rootless Podman prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman uidmap fuse-overlayfs tesseract-ocr
+          runner_user="$(id -un)"
+          if ! grep -q "^${runner_user}:" /etc/subuid; then
+            echo "${runner_user}:100000:65536" | sudo tee -a /etc/subuid
+          fi
+          if ! grep -q "^${runner_user}:" /etc/subgid; then
+            echo "${runner_user}:100000:65536" | sudo tee -a /etc/subgid
+          fi
+
+      - name: Verify Podman is rootless
+        run: |
+          rootless="$(podman info --format '{{.Host.Security.Rootless}}')"
+          echo "Podman rootless: ${rootless}"
+          test "${rootless}" = "true"
+
+      - name: Build disposable worker image
+        run: podman build --pull=always -f sandbox/Dockerfile -t mediaiq-worker:poc .
+
+      - name: Create OCR fixture
+        run: |
+          python -m pip install --user "Pillow>=10,<13"
+          python - <<'PY'
+          from PIL import Image, ImageDraw, ImageFont
+          image = Image.new("RGB", (640, 180), "white")
+          font = ImageFont.truetype(
+              "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 64
+          )
+          ImageDraw.Draw(image).text((25, 35), "MEDIAIQ TEST", fill="black", font=font)
+          image.save("sandbox-fixture.png")
+          PY
+
+      - name: Run worker in rootless, network-disabled container
+        env:
+          MEDIAIQ_CONTAINER_RUNTIME: podman
+        run: |
+          mkdir -p sandbox-output
+          scripts/run_worker_sandbox.sh image sandbox-fixture.png sandbox-output | tee sandbox-result.json
+          grep -q '"ocr_text"' sandbox-result.json
+          grep -q 'MEDIAIQ' sandbox-result.json
