@@ -25,7 +25,9 @@ def ocr_image(path):
     from PIL import Image
     import pytesseract
     with Image.open(path) as image:
-        return pytesseract.image_to_string(image).strip()
+        # Bound the external Tesseract process; the worker's CPU limit alone
+        # does not provide a wall-clock timeout for a child waiting on I/O.
+        return pytesseract.image_to_string(image, timeout=20).strip()
 
 
 def extract_video_frames(source: Path, output_dir: Path):
