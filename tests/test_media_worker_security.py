@@ -6,7 +6,11 @@ import media_worker
 def test_video_ffmpeg_command_uses_local_file_protocol_only(monkeypatch, tmp_path):
     captured = {}
 
-    monkeypatch.setattr(media_worker, "transcribe_audio", lambda source: "sample transcript")
+    monkeypatch.setattr(
+        media_worker,
+        "transcribe_audio_with_metadata",
+        lambda source: {"transcript": "sample transcript", "language": "en"},
+    )
 
     def fake_run(command, **kwargs):
         captured["command"] = command
@@ -27,7 +31,11 @@ def test_video_ffmpeg_command_uses_local_file_protocol_only(monkeypatch, tmp_pat
 
 def test_video_ffmpeg_command_keeps_input_and_output_in_worker_directory(monkeypatch, tmp_path):
     captured = {}
-    monkeypatch.setattr(media_worker, "transcribe_audio", lambda source: "")
+    monkeypatch.setattr(
+        media_worker,
+        "transcribe_audio_with_metadata",
+        lambda source: {"transcript": "", "language": "en"},
+    )
 
     def fake_run(command, **kwargs):
         captured["command"] = command
