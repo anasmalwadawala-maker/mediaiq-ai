@@ -91,3 +91,29 @@ def test_process_local_rate_limiter_enforces_window_and_client_isolation():
         assert app_module._allow_website_request("192.0.2.10", now=160.0)
     finally:
         limiter.clear()
+
+
+def test_compare_sources_rejects_same_hostname(monkeypatch):
+    monkeypatch.setattr(app_module, "_allow_website_request", lambda _ip: True)
+    response = client.post("/api/compare-sources", json={
+        "source_urls": ["https://example.com/a", "https://example.com/b"]
+    })
+    assert response.status_code == 422
+
+
+def test_compare_sources_returns_attributed_text_comparison(monkeypatch):
+    monkeypatch.setattr(app_module, "_allow_website_request", lambda _ip: True)
+    async def fake_fetch(url):
+        if "alpha.example" in url:
+            return "<p>The city programme created 120 new jobs during 2025.</p>", url
+        return "<p>The city programme created 120 new jobs during 2025.</p>", url
+    monkeypatch.setattr(app_module, "fetch_public_html", fake_fetch)
+    response = client.post("/api/compare-sources", json={
+        "source_urls": ["https://alpha.example/a", "https://beta.example/b"]
+    })
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data["sources"]) == 2
+    assert len(data["comparison"]) == 2
+    assert "not independent fact verification" in data["research_type"]
+    assert data["comparison"][0]["textual_matches"][0]["source_url"] == "https://beta.example/b"
