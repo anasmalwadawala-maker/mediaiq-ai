@@ -99,7 +99,7 @@ jobs:
           Path("/tmp/mediaiq-tmp-write-test").write_text("ok")
 
           # Exercise RLIMIT_AS in a dedicated child so later probes are unaffected.
-          memory_probe = "\\n".join([
+          memory_probe = "\n".join([
               "import resource",
               "resource.setrlimit(resource.RLIMIT_AS, (128 * 1024 * 1024, 128 * 1024 * 1024))",
               "try:",
