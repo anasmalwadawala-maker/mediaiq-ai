@@ -104,9 +104,9 @@ class FakeResponse:
 
 
 class FakeSession:
-    def __init__(self, response):
-        self.response = response
-        self.request_options = None
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.requests = []
 
     async def __aenter__(self):
         return self
@@ -115,12 +115,13 @@ class FakeSession:
         return False
 
     def get(self, url, **kwargs):
-        self.request_options = (url, kwargs)
-        return self.response
+        self.requests.append((url, kwargs))
+        return self.responses.pop(0)
 
 
-def patch_transport(monkeypatch, response):
-    session = FakeSession(response)
+def patch_transport(monkeypatch, response, robots=None):
+    robots_response = robots or FakeResponse(status=404, content_type="text/plain", body=b"")
+    session = FakeSession([robots_response, response])
     monkeypatch.setattr(website_fetch.aiohttp, "TCPConnector", lambda **kwargs: object())
     monkeypatch.setattr(website_fetch.aiohttp, "ClientSession", lambda **kwargs: session)
     return session
@@ -131,8 +132,8 @@ async def test_fetcher_disables_redirects(monkeypatch):
     session = patch_transport(monkeypatch, FakeResponse(status=302))
     with pytest.raises(ValueError, match="Redirects are disabled"):
         await website_fetch.fetch_public_html("https://example.com/")
-    assert session.request_options[1]["allow_redirects"] is False
-    assert session.request_options[1]["max_redirects"] == 0
+    assert session.requests[-1][1]["allow_redirects"] is False
+    assert session.requests[-1][1]["max_redirects"] == 0
 
 
 @pytest.mark.asyncio
@@ -170,3 +171,65 @@ async def test_fetcher_returns_html_and_source_url(monkeypatch):
     html, source_url = await website_fetch.fetch_public_html("https://example.com/")
     assert html == "<title>Safe page</title>"
     assert source_url == "https://example.com/"
+
+
+
+@pytest.mark.asyncio
+async def test_fetcher_blocks_page_disallowed_by_robots_txt(monkeypatch):
+    robots = FakeResponse(
+        status=200, content_type="text/plain",
+        body=b"User-agent: *\\nDisallow: /private"
+    )
+    page = FakeResponse(body=b"<title>Should not be fetched</title>")
+    session = patch_transport(monkeypatch, page, robots=robots)
+    with pytest.raises(ValueError, match="robots.txt disallows"):
+        await website_fetch.fetch_public_html("https://example.com/private/page")
+    assert len(session.requests) == 1
+    assert session.requests[0][0] == "https://example.com/robots.txt"
+
+
+@pytest.mark.asyncio
+async def test_fetcher_allows_page_permitted_by_robots_txt(monkeypatch):
+    robots = FakeResponse(
+        status=200, content_type="text/plain",
+        body=b"User-agent: *\\nDisallow: /private\\nAllow: /public"
+    )
+    page = FakeResponse(body=b"<title>Allowed</title>")
+    session = patch_transport(monkeypatch, page, robots=robots)
+    html, source = await website_fetch.fetch_public_html("https://example.com/public/page")
+    assert html == "<title>Allowed</title>"
+    assert source == "https://example.com/"
+    assert len(session.requests) == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [301, 403, 503])
+async def test_fetcher_fails_closed_when_robots_policy_is_unavailable(monkeypatch, status):
+    robots = FakeResponse(status=status, content_type="text/plain", body=b"")
+    page = FakeResponse(body=b"<title>Must not be fetched</title>")
+    session = patch_transport(monkeypatch, page, robots=robots)
+    with pytest.raises(ValueError, match="robots.txt"):
+        await website_fetch.fetch_public_html("https://example.com/article")
+    assert len(session.requests) == 1
+
+
+@pytest.mark.asyncio
+async def test_fetcher_allows_missing_robots_file(monkeypatch):
+    page = FakeResponse(body=b"<title>Allowed without robots file</title>")
+    session = patch_transport(monkeypatch, page, robots=FakeResponse(status=404, content_type="text/plain", body=b""))
+    html, _ = await website_fetch.fetch_public_html("https://example.com/article")
+    assert "Allowed without robots file" in html
+    assert len(session.requests) == 2
+
+
+@pytest.mark.asyncio
+async def test_fetcher_rejects_oversized_robots_file(monkeypatch):
+    robots = FakeResponse(
+        status=200, content_type="text/plain",
+        body=b"x" * (website_fetch.MAX_ROBOTS_BYTES + 1)
+    )
+    page = FakeResponse(body=b"<title>Must not be fetched</title>")
+    session = patch_transport(monkeypatch, page, robots=robots)
+    with pytest.raises(ValueError, match="512 KB"):
+        await website_fetch.fetch_public_html("https://example.com/article")
+    assert len(session.requests) == 1
