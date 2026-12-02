@@ -44,6 +44,7 @@ def _contexts(sentence):
     period, year = _reporting_period(sentence)
     metric_names = [m for m in _METRICS if re.search(r"\b" + re.escape(m) + r"\b", lower)]
     metric = metric_names[0] if len(metric_names) == 1 else ""
+    period_numbers = set(re.findall(r"\d{2,4}", period))
     matches = list(_NUMBER.finditer(sentence))
     output = []
     for match in matches:
@@ -54,7 +55,7 @@ def _contexts(sentence):
             value = float(numeric)
         except ValueError:
             continue
-        if year and raw == year:
+        if raw.replace(",", "").replace(".", "") in period_numbers:
             continue
         if raw.endswith("%"):
             unit = "%"
