@@ -181,9 +181,9 @@ def test_compare_sources_exposes_duplicate_overlap_and_period_aware_numeric_resu
 
     async def fake_fetch(url):
         if "alpha.example" in url:
-            body = "<p>The report recorded revenue of 120 million USD in Q1 2025. The regional development programme created thousands of new employment opportunities across the district.</p>"
+            body = "<p>The report recorded revenue of 120 million USD in Q1 2025.</p><p>The regional development programme created thousands of new employment opportunities across the district.</p>"
         else:
-            body = "<p>The report recorded revenue of 150 million USD in Q2 2025. The regional development programme created thousands of new employment opportunities across the district.</p>"
+            body = "<p>The report recorded revenue of 150 million USD in Q2 2025.</p><p>The regional development programme created thousands of new employment opportunities across the district.</p>"
         return body, url
 
     monkeypatch.setattr(app_module, "fetch_public_html", fake_fetch)
