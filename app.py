@@ -179,15 +179,24 @@ async def compare_sources(payload: SourceComparisonRequest, request: Request):
 
 
 def probe_media_duration(path: Path) -> float:
-    """Read media duration with a bounded ffprobe subprocess; fail closed."""
-    ffprobe = os.getenv("FFPROBE_PATH", "ffprobe")
+    """Run ffprobe in a separate resource-limited child process; fail closed."""
+    probe_script = Path(__file__).with_name("media_probe_worker.py")
+    probe_env = {"PATH": os.defpath, "LANG": "C", "LC_ALL": "C"}
+    if os.getenv("FFPROBE_PATH"):
+        probe_env["FFPROBE_PATH"] = os.environ["FFPROBE_PATH"]
     try:
-        result = subprocess.run([ffprobe, "-protocol_whitelist", "file", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(path)], check=True, timeout=FFPROBE_TIMEOUT_SECONDS, capture_output=True, text=True)
-        duration = float(result.stdout.strip())
+        result = subprocess.run(
+            [sys.executable, str(probe_script), str(path)],
+            check=True, timeout=FFPROBE_TIMEOUT_SECONDS,
+            capture_output=True, text=True, env=probe_env,
+            stdin=subprocess.DEVNULL, close_fds=True,
+        )
+        payload = json.loads(result.stdout)
+        duration = float(payload["duration"])
         if not math.isfinite(duration) or duration <= 0:
             raise ValueError("Media duration could not be determined.")
         return duration
-    except (FileNotFoundError, subprocess.SubprocessError, ValueError) as exc:
+    except (FileNotFoundError, subprocess.SubprocessError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
         raise RuntimeError("Media duration check unavailable; install FFmpeg/ffprobe and retry.") from exc
 
 def run_isolated_media_worker(kind: str, source: Path, output_dir: Path) -> dict:
