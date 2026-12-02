@@ -233,3 +233,32 @@ async def test_fetcher_rejects_oversized_robots_file(monkeypatch):
     with pytest.raises(ValueError, match="512 KB"):
         await website_fetch.fetch_public_html("https://example.com/article")
     assert len(session.requests) == 1
+
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", [asyncio.TimeoutError(), website_fetch.aiohttp.ClientConnectionError()])
+async def test_fetcher_fails_closed_on_robots_network_errors(monkeypatch, failure):
+    class BrokenSession:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        def get(self, url, **kwargs):
+            raise failure
+
+    monkeypatch.setattr(website_fetch.aiohttp, "TCPConnector", lambda **kwargs: object())
+    monkeypatch.setattr(website_fetch.aiohttp, "ClientSession", lambda **kwargs: BrokenSession())
+    with pytest.raises(ValueError, match="robots.txt"):
+        await website_fetch.fetch_public_html("https://example.com/article")
+
+
+@pytest.mark.asyncio
+async def test_fetcher_falls_back_to_utf8_for_unknown_charset(monkeypatch):
+    page = FakeResponse(body="<title>Café</title>".encode("utf-8"))
+    page.charset = "unknown-charset-name"
+    patch_transport(monkeypatch, page)
+    html, _ = await website_fetch.fetch_public_html("https://example.com/article")
+    assert "Café" in html
