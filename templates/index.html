@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101b35"><title>MEDIAIQ AI — Media intelligence</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header><a class="brand" href="/">MEDIA<span>IQ</span> AI</a><span class="tag">PRIVATE · LOCAL-FIRST</span></header>
+<main>
+<section class="hero"><p class="eyebrow">UNDERSTAND YOUR MEDIA</p><h1>Turn media into <em>meaning.</em></h1><p class="sub">Extract visible text and spoken words from images, audio and video you have permission to analyse.</p></section>
+<section class="panel">
+<label class="drop" for="media"><span class="symbol">＋</span><strong>Choose a media file</strong><span>Images, audio or video · Up to 100 MB</span><input id="media" type="file" accept="image/png,image/jpeg,image/webp,audio/*,video/*"></label>
+<div class="selected" id="selected">No file selected</div>
+<button id="analyse" disabled>Analyse media <span>→</span></button>
+<p class="privacy">Your file is processed by this server and temporary files are deleted after analysis. Do not upload private media to a server you do not control.</p>
+</section>
+<section class="result" id="result" hidden><div class="result-head"><h2>Analysis report</h2><button class="copy" id="copy">Copy report</button></div><pre id="report"></pre></section>
+</main>
+<footer>MEDIAIQ AI <span>·</span> Experimental MVP — not a forensic or fact-verification tool.</footer>
+<script>
+const input=document.querySelector('#media'), selected=document.querySelector('#selected'), button=document.querySelector('#analyse'), result=document.querySelector('#result'), report=document.querySelector('#report');
+input.addEventListener('change',()=>{const f=input.files[0];selected.textContent=f?f.name+' · '+(f.size/1048576).toFixed(2)+' MB':'No file selected';button.disabled=!f;});
+button.addEventListener('click',async()=>{const f=input.files[0];if(!f)return;button.disabled=true;button.textContent='Analysing…';result.hidden=false;report.textContent='Processing on the server. Large audio/video files may take time.';try{const data=new FormData();data.append('file',f);const res=await fetch('/api/analyze',{method:'POST',body:data});const body=await res.json();if(!res.ok)throw new Error(body.detail||'Analysis failed');report.textContent=JSON.stringify(body,null,2);}catch(e){report.textContent='Error: '+e.message;}finally{button.disabled=false;button.innerHTML='Analyse media <span>→</span>'; }});
+document.querySelector('#copy').addEventListener('click',()=>navigator.clipboard.writeText(report.textContent));
+</script>
+</body></html>
