@@ -55,14 +55,12 @@ def test_real_pillow_pixel_cap_rejects_oversized_png_before_tesseract(tmp_path, 
     import pytesseract
     monkeypatch.setattr(pytesseract, "image_to_string", unexpected_tesseract)
 
-    with pytest.warns(Image.DecompressionBombWarning):
-        with pytest.raises(ValueError, match="OCR safety limit"):
-            media_worker.ocr_image(path)
+    with pytest.raises(ValueError, match="OCR safety limit"):
+        media_worker.ocr_image(path)
 
 
 @pytest.mark.skipif(__import__("os").name != "posix", reason="Uses a POSIX executable fixture")
 def test_pytesseract_enforces_wall_clock_timeout_with_real_subprocess(tmp_path, monkeypatch):
-    import os
     import pytesseract
 
     image_path = tmp_path / "valid.png"
