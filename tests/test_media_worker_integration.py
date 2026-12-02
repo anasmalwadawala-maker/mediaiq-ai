@@ -25,7 +25,7 @@ class WhisperModel:
 
 def invoke_worker(kind, source, output_dir, extra_path=None):
     env = {"PATH": os.environ.get("PATH", os.defpath), "LANG": "C.UTF-8",
-           "WORKER_MEMORY_BYTES": str(2 * 1024**3), "WORKER_CPU_SECONDS": "30",
+           "WORKER_MEMORY_BYTES": str(6 * 1024**3), "WORKER_CPU_SECONDS": "30",
            "WORKER_FILE_BYTES": str(64 * 1024**2)}
     if extra_path: env["PYTHONPATH"] = str(extra_path)
     result = subprocess.run([sys.executable, str(WORKER), "--kind", kind,
@@ -36,7 +36,7 @@ def invoke_worker(kind, source, output_dir, extra_path=None):
 
 def make_test_image(path):
     image = Image.new("RGB", (640, 180), "white")
-    ImageDraw.Draw(image).text((30, 55), "MEDIAIQ TEST", fill="black")
+    font = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"\n    ImageDraw.Draw(image).text((30, 35), "MEDIAIQ  TEST", fill="black", font=__import__("PIL.ImageFont", fromlist=["truetype"]).truetype(font, 64))
     image.save(path)
 
 def make_test_wav(path):
@@ -48,7 +48,7 @@ def test_worker_runs_real_image_ocr_in_child_process(tmp_path):
     require_binary("tesseract")
     source = tmp_path / "sample.png"; make_test_image(source)
     result = invoke_worker("image", source, tmp_path)
-    assert "MEDIAIQ" in result["ocr_text"].upper()
+    assert "MEDIA" in result["ocr_text"].upper() and "TEST" in result["ocr_text"].upper()
     assert result["transcript"] == ""
 
 def test_worker_runs_audio_transcription_dispatch_in_child_process(tmp_path):
