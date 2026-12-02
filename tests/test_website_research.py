@@ -103,3 +103,25 @@ def test_standard_title_and_description_take_precedence_over_open_graph():
     result = extract_page_research(html)
     assert result["title"] == "HTML title"
     assert result["description"] == "Standard description"
+
+
+def test_extracts_candidate_claims_and_numeric_mentions_without_verifying_them():
+    html = """<p>The report says revenue increased by 24% during the year.
+    It also describes a total of 1,250 participating businesses.
+    The page says the programme began in 2024.</p>"""
+    result = extract_page_research(html, "https://publisher.example/report")
+    assert len(result["claim_candidates"]) >= 1
+    assert any("24%" in claim for claim in result["claim_candidates"])
+    assert "24%" in result["numeric_mentions"]
+    assert "1,250" in result["numeric_mentions"]
+    assert any("not independent fact verification" in item for item in result["limitations"])
+
+
+def test_claim_candidates_are_bounded_and_numeric_mentions_are_deduplicated():
+    html = "".join(
+        f"<p>Statement number {i} reports a measurable result of {i * 10} units for this study.</p>"
+        for i in range(1, 10)
+    )
+    result = extract_page_research(html)
+    assert len(result["claim_candidates"]) <= 5
+    assert len(result["numeric_mentions"]) == len(set(result["numeric_mentions"]))
