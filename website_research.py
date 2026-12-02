@@ -168,7 +168,7 @@ def extract_page_research(html: str, source_url: str = "") -> dict:
     numeric_contexts = []
     for sentence in sentences:
         mentions = list(dict.fromkeys(
-            re.findall(r"(?<!\\w)(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?%?(?!\\w)", sentence)
+            re.findall(r"(?<!\w)(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%?(?!\w)", sentence)
         ))
         if mentions:
             numeric_contexts.append({"sentence": sentence[:500], "mentions": mentions})
