@@ -96,7 +96,7 @@ async def _robots_permits(session, safe_url: str) -> bool:
         ) as response:
             if 300 <= response.status < 400:
                 raise ValueError("The website redirects its robots.txt; access was blocked.")
-            if response.status in {401, 403} or response.status >= 500:
+            if response.status in {401, 403, 408, 429} or response.status >= 500:
                 raise ValueError("The website's robots.txt policy could not be confirmed; access was blocked.")
             if response.status in {404, 410}:
                 return True
