@@ -76,7 +76,7 @@ def test_video_frame_extraction_uses_configured_timeout(monkeypatch, tmp_path):
 def test_media_duration_probe_parses_duration(monkeypatch, tmp_path):
     import app as app_module
     class Result:
-        stdout = "123.5\\n"
+        stdout = "123.5\n"
     captured = {}
     def fake_run(command, **kwargs):
         captured["command"] = command
