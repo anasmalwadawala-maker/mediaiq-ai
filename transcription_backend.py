@@ -8,9 +8,6 @@ import os
 from pathlib import Path
 
 
-# faster-whisper resolves these model names to its published CTranslate2 weights.
-# Keep the allowlist explicit so untrusted configuration cannot select arbitrary
-# repositories or trigger unexpected model downloads.
 _ALLOWED_MODELS = frozenset({"tiny", "base", "small", "medium", "large-v3"})
 _DEFAULT_MODEL = "base"
 
@@ -30,8 +27,8 @@ def _load_whisper_model_class():
     return WhisperModel
 
 
-def transcribe_audio(path: str | Path) -> str:
-    """Transcribe an audio file locally; language detection is automatic."""
+def transcribe_audio_with_metadata(path: str | Path) -> dict:
+    """Return the original transcript and Whisper's detected language metadata."""
     model_name = configured_model_name()
     model = _load_whisper_model_class()(
         model_name,
@@ -40,10 +37,21 @@ def transcribe_audio(path: str | Path) -> str:
         cpu_threads=2,
         num_workers=1,
     )
-    segments, _info = model.transcribe(
+    segments, info = model.transcribe(
         str(path),
         vad_filter=True,
         beam_size=1,
         condition_on_previous_text=False,
     )
-    return " ".join(segment.text.strip() for segment in segments).strip()
+    transcript = " ".join(segment.text.strip() for segment in segments).strip()
+    language = getattr(info, "language", None)
+    probability = getattr(info, "language_probability", None)
+    result = {"transcript": transcript, "language": language}
+    if isinstance(probability, (int, float)):
+        result["language_probability"] = round(float(probability), 4)
+    return result
+
+
+def transcribe_audio(path: str | Path) -> str:
+    """Backward-compatible transcript-only helper; language detection is automatic."""
+    return transcribe_audio_with_metadata(path)["transcript"]
