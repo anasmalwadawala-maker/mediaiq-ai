@@ -37,3 +37,20 @@ Allow a user to submit a public website URL and get a research brief based on th
 
 ## Current status
 Specification only. No website-fetching endpoint or UI is enabled yet. This module must pass security and functional tests before it is exposed. The current media-upload MVP remains unchanged. No deployment, merge or launch is authorized by this document.
+
+
+## Implemented source-attribution indicators (research signals, not a trust score)
+The current extraction response exposes:
+- author metadata when supplied by the page;
+- publisher/site-name metadata when supplied;
+- publication and update date metadata when supplied;
+- canonical URL metadata when supplied.
+
+Each indicator is explicitly described as unverified. Missing metadata is reported as missing, not as evidence that a page is false or unreliable. The MVP does not calculate a reliability score, infer author expertise, verify publisher ownership, establish editorial independence, validate dates, or fact-check claims. Numeric mentions and candidate claims remain extracted page content, not verified evidence.
+
+## Current implementation status
+- Single-page public URL extraction and multi-source text-overlap comparison are implemented behind SSRF-conscious fetching and robots checks.
+- Source-attribution indicators are metadata-presence signals only.
+- Comparison is limited to up to three distinct hostnames and does not establish source independence or factual corroboration.
+- GitHub Actions tests and the single-page live smoke test must pass on the latest branch commit before this iteration is considered verified.
+- The branch and draft pull request remain unmerged. No deployment or launch is authorized.
