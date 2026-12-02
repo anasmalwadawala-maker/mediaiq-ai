@@ -38,6 +38,8 @@ class _PageParser(HTMLParser):
         self.canonical_url = ""
         self.published_date = ""
         self.updated_date = ""
+        self.author = ""
+        self.publisher = ""
         self.headings = []
         self.paragraphs = []
         self._skip_stack = []
@@ -93,6 +95,10 @@ class _PageParser(HTMLParser):
                 field = _DATE_KEYS[key]
                 if not getattr(self, field):
                     setattr(self, field, content[:100])
+            elif key in {"author", "article:author"} and content and not self.author:
+                self.author = content[:200]
+            elif key in {"og:site_name", "publisher"} and content and not self.publisher:
+                self.publisher = content[:200]
         elif tag == "link":
             rel = {part.lower() for part in (attrs.get("rel") or "").split()}
             href = (attrs.get("href") or "").strip()
@@ -166,6 +172,9 @@ def extract_page_research(html: str, source_url: str = "") -> dict:
         "description": (parser.description or parser.og_description)[:500],
         "published_date": parser.published_date,
         "updated_date": parser.updated_date,
+        "author": parser.author,
+        "publisher": parser.publisher,
+        "attribution_signals": attribution_signals,
         "headings": headings,
         "paragraph_count": len(paragraphs),
         "key_content": paragraphs[:12],
