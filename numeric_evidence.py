@@ -17,8 +17,32 @@ _COUNTS = ("people", "persons", "jobs", "employees", "businesses", "companies", 
 _SYMBOLS = {"$": "usd", "₹": "inr", "€": "euros", "£": "gbp"}
 
 
+def _reporting_period(sentence):
+    """Return the most specific explicit period stated in one sentence."""
+    patterns = [
+        (r"\\bFY\\s*(\\d{4})\\s*[-/]\\s*(\\d{2,4})\\b", "fiscal_year"),
+        (r"\\b(Q[1-4])\\s*(?:FY\\s*)?(\\d{4})\\b", "quarter"),
+        (r"\\b(January|February|March|April|May|June|July|August|September|October|November|December)\\s+(\\d{4})\\b", "month"),
+        (r"\\b((?:19|20)\\d{2})\\b", "calendar_year"),
+    ]
+    for pattern, kind in patterns:
+        match = re.search(pattern, sentence, flags=re.IGNORECASE)
+        if match:
+            if kind == "fiscal_year":
+                start, end = match.groups()
+                end = end if len(end) == 4 else start[:2] + end
+                return f"FY {start}-{end}", start
+            if kind == "quarter":
+                return f"{match.group(1).upper()} {match.group(2)}", match.group(2)
+            if kind == "month":
+                return f"{match.group(1).title()} {match.group(2)}", match.group(2)
+            return match.group(1), match.group(1)
+    return "", ""
+
+
 def _contexts(sentence):
     lower = sentence.lower()
+    period, year = _reporting_period(sentence)
     metric_names = [m for m in _METRICS if re.search(r"\b" + re.escape(m) + r"\b", lower)]
     metric = metric_names[0] if len(metric_names) == 1 else ""
     year_match = re.search(r"\b(?:19|20)\d{2}\b", lower)
@@ -52,7 +76,7 @@ def _contexts(sentence):
             unit = " ".join(part for part in (scale, currency or count) if part)
         output.append({
             "value": value, "raw_value": raw, "metric": metric,
-            "unit": unit, "year": year,
+            "unit": unit, "year": year, "reporting_period": period,
             "context_ambiguous": len(metric_names) > 1,
         })
     return output
@@ -77,7 +101,7 @@ def compare_numeric_evidence(briefs):
                 continue
             same_metric = bool(left["metric"]) and left["metric"] == right["metric"]
             same_unit = bool(left["unit"]) and left["unit"] == right["unit"]
-            same_period = bool(left["year"]) and left["year"] == right["year"]
+            same_period = bool(left["reporting_period"]) and left["reporting_period"] == right["reporting_period"]
             comparable = (
                 same_metric and same_unit and same_period
                 and not left["context_ambiguous"] and not right["context_ambiguous"]
@@ -87,6 +111,7 @@ def compare_numeric_evidence(briefs):
                 "metric": left["metric"] if same_metric else "",
                 "unit": left["unit"] if same_unit else "",
                 "year": left["year"] if same_period else "",
+                "reporting_period": left["reporting_period"] if same_period else "",
                 "source_a": {"url": left["source_url"], "value": left["raw_value"], "sentence": left["sentence"]},
                 "source_b": {"url": right["source_url"], "value": right["raw_value"], "sentence": right["sentence"]},
                 "status": "potential_numeric_discrepancy" if comparable and different else (
