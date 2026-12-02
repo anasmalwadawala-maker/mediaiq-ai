@@ -12,14 +12,12 @@ def apply_resource_limits():
     if os.name != "posix":
         raise RuntimeError("Isolated worker requires POSIX resource limits.")
     cpu_seconds = int(os.getenv("WORKER_CPU_SECONDS", "180"))
-    memory_bytes = int(os.getenv("WORKER_MEMORY_BYTES", str(3 * 1024 * 1024 * 1024)))
+    memory_bytes = int(os.getenv("WORKER_MEMORY_BYTES", str(6 * 1024 * 1024 * 1024)))
     file_bytes = int(os.getenv("WORKER_FILE_BYTES", str(512 * 1024 * 1024)))
     resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds + 5))
     resource.setrlimit(resource.RLIMIT_AS, (memory_bytes, memory_bytes))
     resource.setrlimit(resource.RLIMIT_FSIZE, (file_bytes, file_bytes))
     resource.setrlimit(resource.RLIMIT_NOFILE, (64, 64))
-    if hasattr(resource, "RLIMIT_NPROC"):
-        resource.setrlimit(resource.RLIMIT_NPROC, (16, 16))
 
 def ocr_image(path):
     from PIL import Image
