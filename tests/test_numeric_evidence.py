@@ -96,3 +96,41 @@ def test_currency_symbol_differences_are_not_comparable():
         brief("https://b.example", "Revenue was ₹120 million in 2025."),
     ])
     assert result[0]["status"] == "not_directly_comparable"
+
+
+
+def test_fiscal_year_and_calendar_year_are_not_treated_as_same_period():
+    result = compare_numeric_evidence([
+        brief("https://a.example", "The revenue was 120 million USD in FY 2024-25."),
+        brief("https://b.example", "The revenue was 150 million USD in 2024."),
+    ])
+    assert result
+    assert all(item["status"] == "not_directly_comparable" for item in result)
+
+
+def test_different_quarters_are_not_compared_as_same_year():
+    result = compare_numeric_evidence([
+        brief("https://a.example", "The revenue was 120 million USD in Q1 2025."),
+        brief("https://b.example", "The revenue was 150 million USD in Q2 2025."),
+    ])
+    assert result
+    assert all(item["status"] == "not_directly_comparable" for item in result)
+
+
+def test_same_explicit_quarter_can_be_compared():
+    result = compare_numeric_evidence([
+        brief("https://a.example", "The revenue was 120 million USD in Q1 2025."),
+        brief("https://b.example", "The revenue was 150 million USD in Q1 2025."),
+    ])
+    assert result
+    assert all(item["status"] == "potential_numeric_discrepancy" for item in result)
+    assert all(item["reporting_period"] == "Q1 2025" for item in result)
+
+
+def test_different_months_are_not_compared_as_same_calendar_year():
+    result = compare_numeric_evidence([
+        brief("https://a.example", "The revenue was 120 million USD in January 2025."),
+        brief("https://b.example", "The revenue was 150 million USD in February 2025."),
+    ])
+    assert result
+    assert all(item["status"] == "not_directly_comparable" for item in result)
