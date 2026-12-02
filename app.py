@@ -2,6 +2,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import os
 import subprocess
+from datetime import datetime, timezone
+
+from website_fetch import fetch_public_html
+from website_research import extract_page_research
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse
@@ -26,6 +30,24 @@ def health():
 @app.get("/", response_class=HTMLResponse)
 def home():
     return (APP_DIR / "templates" / "index.html").read_text(encoding="utf-8")
+
+
+@app.post("/api/research-website")
+async def research_website(payload: dict):
+    url = payload.get("url") if isinstance(payload, dict) else None
+    if not isinstance(url, str) or not url.strip():
+        raise HTTPException(status_code=422, detail="Provide one public website URL.")
+    try:
+        html, source_url = await fetch_public_html(url.strip())
+        result = extract_page_research(html, source_url=source_url)
+        result["retrieved_at"] = datetime.now(timezone.utc).isoformat()
+        result["research_type"] = "page extraction; not independent fact verification"
+        return result
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        # Avoid exposing internal network or parser details to the caller.
+        raise HTTPException(status_code=502, detail="The webpage could not be safely retrieved.") from exc
 
 
 def image_ocr(path: Path) -> str:
