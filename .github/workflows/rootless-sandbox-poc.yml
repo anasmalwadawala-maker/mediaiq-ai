@@ -92,7 +92,52 @@ jobs:
           else:
               raise AssertionError("root filesystem unexpectedly writable")
           Path("/tmp/mediaiq-tmp-write-test").write_text("ok")
-          print("rootless identity, cgroup limits, no default route, read-only rootfs: verified")
+          import errno
+          import resource
+          import signal
+          import subprocess
+          import sys
+
+          # Exercise the per-process memory ceiling without approaching the
+          # container's 1 GiB cgroup limit.
+          resource.setrlimit(resource.RLIMIT_AS, (128 * 1024 * 1024, 128 * 1024 * 1024))
+          try:
+              bytearray(256 * 1024 * 1024)
+          except MemoryError:
+              print("PASS: per-process memory limit rejected oversized allocation")
+          else:
+              raise AssertionError("RLIMIT_AS did not stop oversized allocation")
+
+          # Exercise CPU-time termination in a disposable child process.
+          def set_cpu_limit():
+              resource.setrlimit(resource.RLIMIT_CPU, (1, 1))
+          cpu_child = subprocess.run(
+              [sys.executable, "-c", "while True: pass"],
+              preexec_fn=set_cpu_limit, timeout=5,
+          )
+          assert cpu_child.returncode in (-signal.SIGXCPU, -signal.SIGKILL), cpu_child.returncode
+          print("PASS: CPU-time limit terminated runaway child")
+
+          # Try to exceed the container PID ceiling, then clean up every child.
+          children = []
+          pid_limit_hit = False
+          try:
+              for _ in range(100):
+                  try:
+                      children.append(subprocess.Popen(["sleep", "10"]))
+                  except OSError as exc:
+                      if exc.errno == errno.EAGAIN:
+                          pid_limit_hit = True
+                          break
+                      raise
+          finally:
+              for child in children:
+                  child.kill()
+              for child in children:
+                  child.wait()
+          assert pid_limit_hit, "PID ceiling did not reject additional processes"
+          print("PASS: PID ceiling rejected excess processes")
+          print("PASS: rootless identity, cgroup memory/CPU/PID limits, no default route and read-only rootfs")
           '
 
       - name: Create OCR fixture
