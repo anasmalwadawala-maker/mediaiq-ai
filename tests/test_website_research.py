@@ -155,3 +155,30 @@ def test_unrelated_sources_do_not_create_textual_matches():
     ]
     result = compare_source_briefs(briefs)
     assert all(item["textual_matches"] == [] for item in result)
+
+
+def test_extracts_source_attribution_signals_without_scoring_reliability():
+    html = """<head>
+    <meta name="author" content="Jane Reporter">
+    <meta property="og:site_name" content="Example News">
+    <meta property="article:published_time" content="2026-11-30">
+    <meta property="article:modified_time" content="2026-12-01">
+    <link rel="canonical" href="https://example.com/original">
+    </head><body><p>The article contains enough readable text to retain in this source research report.</p></body>"""
+    result = extract_page_research(html, "https://example.com/story")
+    assert result["author"] == "Jane Reporter"
+    assert result["publisher"] == "Example News"
+    assert all(item["present"] for item in result["attribution_signals"])
+    assert "reliability_score" not in result
+    assert any("not verified" in item["meaning"] for item in result["attribution_signals"])
+
+
+def test_missing_source_attribution_is_reported_as_missing_not_unreliable():
+    result = extract_page_research(
+        "<p>This page has enough ordinary text to appear in extracted content.</p>",
+        "https://example.org/article"
+    )
+    signals = {item["signal"]: item for item in result["attribution_signals"]}
+    assert signals["author_attribution"]["present"] is False
+    assert signals["publisher_identity"]["present"] is False
+    assert signals["publication_date"]["present"] is False
