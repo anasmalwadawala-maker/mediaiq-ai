@@ -1,6 +1,9 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import os
+import sys
+import json
+import signal
 import subprocess
 from datetime import datetime, timezone
 from collections import defaultdict, deque
@@ -175,60 +178,32 @@ async def compare_sources(payload: SourceComparisonRequest, request: Request):
     }
 
 
-def image_ocr(path: Path) -> str:
+def run_isolated_media_worker(kind: str, source: Path, output_dir: Path) -> dict:
+    """Run OCR/transcription in a resource-limited child process."""
+    if os.name != "posix":
+        raise RuntimeError("Isolated media processing is unavailable on this platform.")
+    worker_script = Path(__file__).with_name("media_worker.py")
+    command = [sys.executable, str(worker_script), "--kind", kind, "--source", str(source), "--output-dir", str(output_dir)]
+    timeout = int(os.getenv("WORKER_TIMEOUT_SECONDS", "240"))
+    process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True, close_fds=True)
     try:
-        from PIL import Image
-        import pytesseract
-        return pytesseract.image_to_string(Image.open(path)).strip()
-    except ImportError:
-        return "OCR unavailable: install Pillow and pytesseract, plus the Tesseract system binary."
-    except Exception as exc:
-        return f"OCR could not process this image: {type(exc).__name__}"
-
-
-
-def probe_media_duration(path: Path) -> float:
-    """Read media duration with a bounded ffprobe subprocess; fail closed."""
-    ffprobe = os.getenv("FFPROBE_PATH", "ffprobe")
+        stdout, _ = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        process.wait()
+        raise RuntimeError("Media worker exceeded its execution time limit.")
+    if process.returncode != 0:
+        raise RuntimeError("Media worker failed to process this file.")
     try:
-        result = subprocess.run(
-            [ffprobe, "-v", "error", "-show_entries", "format=duration",
-             "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
-            check=True, timeout=FFPROBE_TIMEOUT_SECONDS, capture_output=True, text=True,
-        )
-        duration = float(result.stdout.strip())
-        if not math.isfinite(duration) or duration <= 0:
-            raise ValueError("Media duration could not be determined.")
-        return duration
-    except (FileNotFoundError, subprocess.SubprocessError, ValueError) as exc:
-        raise RuntimeError("Media duration check unavailable; install FFmpeg/ffprobe and retry.") from exc
-
-
-def transcribe(path: Path) -> str:
-    try:
-        from faster_whisper import WhisperModel
-        model_name = os.getenv("WHISPER_MODEL", "base")
-        model = WhisperModel(model_name, device="cpu", compute_type="int8", cpu_threads=2, num_workers=1)
-        segments, _ = model.transcribe(str(path), vad_filter=True, beam_size=1, condition_on_previous_text=False)
-        return " ".join(segment.text.strip() for segment in segments).strip()
-    except ImportError:
-        return "Transcription unavailable: install faster-whisper and FFmpeg."
-    except Exception as exc:
-        return f"Transcription could not complete: {type(exc).__name__}"
-
-
-def sample_video_frames(path: Path, output_dir: Path):
-    ffmpeg = os.getenv("FFMPEG_PATH", "ffmpeg")
-    pattern = str(output_dir / "frame-%02d.jpg")
-    try:
-        subprocess.run(
-            [ffmpeg, "-nostdin", "-v", "error", "-i", str(path),
-             "-vf", "fps=1/10,scale=1280:-1", "-frames:v", "12", pattern],
-            check=True, timeout=FFMPEG_TIMEOUT_SECONDS, capture_output=True,
-        )
-    except (FileNotFoundError, subprocess.SubprocessError):
-        return []
-    return sorted(output_dir.glob("frame-*.jpg"))
+        result = json.loads(stdout)
+    except (TypeError, json.JSONDecodeError) as exc:
+        raise RuntimeError("Media worker returned an invalid result.") from exc
+    if not isinstance(result, dict) or "error" in result:
+        raise RuntimeError("Media worker returned an unsuccessful result.")
+    return result
 
 
 @app.post("/api/analyze")
@@ -273,18 +248,11 @@ async def analyze(file: UploadFile = File(...)):
                 if duration > MAX_MEDIA_DURATION_SECONDS:
                     raise HTTPException(status_code=413, detail=f"Media exceeds the {MAX_MEDIA_DURATION_SECONDS // 60}-minute duration limit.")
                 report["duration_seconds"] = round(duration, 2)
-            if kind == "image":
-                report["ocr_text"] = image_ocr(source)
-            elif kind == "audio":
-                report["transcript"] = transcribe(source)
-            else:
-                report["transcript"] = transcribe(source)
-                frames = sample_video_frames(source, root)
-                report["video_frames_sampled"] = len(frames)
-                frame_text = [image_ocr(frame) for frame in frames]
-                report["ocr_text"] = "\n".join(t for t in frame_text if t).strip()
-                if not frames:
-                    report["notes"].append("No video frames extracted. Check that FFmpeg is installed and the file is valid.")
+            try:
+                worker_result = run_isolated_media_worker(kind, source, root)
+            except RuntimeError as exc:
+                raise HTTPException(status_code=503, detail="Media processing is temporarily unavailable. Please retry.") from exc
+            report.update(worker_result)
             report["notes"].append("Processing is local to this server. Temporary upload files are deleted after the request.")
             return report
     
