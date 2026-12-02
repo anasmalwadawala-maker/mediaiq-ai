@@ -7,7 +7,6 @@ Hugging Face; deployments should pre-cache weights or allow outbound access.
 import os
 from pathlib import Path
 
-from faster_whisper import WhisperModel
 
 # faster-whisper resolves these model names to its published CTranslate2 weights.
 # Keep the allowlist explicit so untrusted configuration cannot select arbitrary
@@ -25,10 +24,16 @@ def configured_model_name() -> str:
     return name
 
 
+def _load_whisper_model_class():
+    # Import only after the isolated worker has applied OS resource limits.
+    from faster_whisper import WhisperModel
+    return WhisperModel
+
+
 def transcribe_audio(path: str | Path) -> str:
     """Transcribe an audio file locally; language detection is automatic."""
     model_name = configured_model_name()
-    model = WhisperModel(
+    model = _load_whisper_model_class()(
         model_name,
         device="cpu",
         compute_type="int8",
