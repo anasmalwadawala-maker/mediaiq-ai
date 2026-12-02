@@ -182,7 +182,7 @@ def probe_media_duration(path: Path) -> float:
     """Read media duration with a bounded ffprobe subprocess; fail closed."""
     ffprobe = os.getenv("FFPROBE_PATH", "ffprobe")
     try:
-        result = subprocess.run([ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(path)], check=True, timeout=FFPROBE_TIMEOUT_SECONDS, capture_output=True, text=True)
+        result = subprocess.run([ffprobe, "-protocol_whitelist", "file", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(path)], check=True, timeout=FFPROBE_TIMEOUT_SECONDS, capture_output=True, text=True)
         duration = float(result.stdout.strip())
         if not math.isfinite(duration) or duration <= 0:
             raise ValueError("Media duration could not be determined.")
