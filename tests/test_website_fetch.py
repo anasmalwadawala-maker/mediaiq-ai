@@ -9,6 +9,8 @@ from website_fetch import PublicOnlyResolver, validate_public_url
     "http://x.localhost/", "http://127.0.0.1/", "http://[::1]/",
     "http://u:p@example.com/", "http://example.com:8080/",
     "https://example.com:8443/", "not-a-url",
+    "https://example.com\t.evil.com/", "https://example.com\n.evil.com/",
+    "https://example.com\\@127.0.0.1/", "https://example.com\\evil.test/",
 ])
 def test_rejects_unsafe_urls(url):
     with pytest.raises(ValueError):
