@@ -55,3 +55,30 @@ def test_skipped_nested_content_is_excluded():
 def test_malformed_unclosed_paragraph_is_flushed():
     result = extract_page_research("<p>An unclosed paragraph still contains enough readable words.")
     assert len(result["key_content"]) == 1
+
+
+def test_extracts_canonical_url_and_publisher_dates():
+    html = """<html><head>
+    <link rel="canonical" href="/news/story">
+    <meta property="article:published_time" content="2026-11-30T09:00:00Z">
+    <meta property="article:modified_time" content="2026-12-01T10:30:00Z">
+    </head><body><p>Article body contains enough words to be included in the extracted page content.</p></body></html>"""
+    result = extract_page_research(html, "https://publisher.example/articles/123")
+    assert result["canonical_url"] == "https://publisher.example/news/story"
+    assert result["published_date"] == "2026-11-30T09:00:00Z"
+    assert result["updated_date"] == "2026-12-01T10:30:00Z"
+
+
+def test_extracts_time_datetime_as_published_date():
+    result = extract_page_research(
+        '<time datetime="2026-12-01">December 1</time><p>Enough article words are here to preserve this paragraph.</p>',
+        "https://example.com/"
+    )
+    assert result["published_date"] == "2026-12-01"
+
+
+def test_missing_canonical_and_dates_are_empty():
+    result = extract_page_research("<title>Page</title>")
+    assert result["canonical_url"] == ""
+    assert result["published_date"] == ""
+    assert result["updated_date"] == ""
