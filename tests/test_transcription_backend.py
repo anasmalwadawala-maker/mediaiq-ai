@@ -21,7 +21,7 @@ def test_transcribes_with_local_cpu_int8_and_automatic_language(monkeypatch, tmp
             captured["transcribe_kwargs"] = kwargs
             return iter([FakeSegment(" Hello "), FakeSegment("world.")]), object()
 
-    monkeypatch.setattr(transcription_backend, "WhisperModel", FakeWhisperModel)
+    monkeypatch.setattr(transcription_backend, "_load_whisper_model_class", lambda: FakeWhisperModel)
     monkeypatch.delenv("WHISPER_MODEL", raising=False)
     audio = tmp_path / "sample.wav"
 
