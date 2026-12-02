@@ -56,3 +56,17 @@ async def test_resolver_rejects_mixed_public_and_private_answers(monkeypatch):
     ]))
     with pytest.raises(OSError):
         await PublicOnlyResolver().resolve("mixed.example", 443)
+
+
+@pytest.mark.parametrize("url", [
+    "https://-bad.example/",
+    "https://bad-.example/",
+    "https://bad..example/",
+    "https://example.com./",
+])
+def test_hostname_validation(url):
+    if url.endswith("example.com./"):
+        assert validate_public_url(url) == "https://example.com/"
+    else:
+        with pytest.raises(ValueError):
+            validate_public_url(url)
