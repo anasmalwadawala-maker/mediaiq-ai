@@ -1,4 +1,4 @@
-"""SSRF-conscious single-page HTML fetcher; deliberately not API-exposed yet."""
+"""SSRF-conscious single-page public HTML fetcher used by the website research API."""
 import asyncio
 import ipaddress
 import socket
