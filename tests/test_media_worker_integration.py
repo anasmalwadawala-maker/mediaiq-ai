@@ -36,7 +36,9 @@ def invoke_worker(kind, source, output_dir, extra_path=None):
 
 def make_test_image(path):
     image = Image.new("RGB", (640, 180), "white")
-    font = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"\n    ImageDraw.Draw(image).text((30, 35), "MEDIAIQ  TEST", fill="black", font=__import__("PIL.ImageFont", fromlist=["truetype"]).truetype(font, 64))
+    from PIL import ImageFont
+    font = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+    ImageDraw.Draw(image).text((30, 35), "MEDIAIQ  TEST", fill="black", font=ImageFont.truetype(font, 64))
     image.save(path)
 
 def make_test_wav(path):
