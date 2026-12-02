@@ -31,7 +31,26 @@ const input=document.querySelector('#media'), selected=document.querySelector('#
 input.addEventListener('change',()=>{const f=input.files[0];selected.textContent=f?f.name+' · '+(f.size/1048576).toFixed(2)+' MB':'No file selected';button.disabled=!f;});
 button.addEventListener('click',async()=>{const f=input.files[0];if(!f)return;button.disabled=true;button.textContent='Analysing…';result.hidden=false;report.textContent='Processing on the server. Large audio/video files may take time.';try{const data=new FormData();data.append('file',f);const res=await fetch('/api/analyze',{method:'POST',body:data});const body=await res.json();if(!res.ok)throw new Error(body.detail||'Analysis failed');report.textContent=JSON.stringify(body,null,2);}catch(e){report.textContent='Error: '+e.message;}finally{button.disabled=false;button.innerHTML='Analyse media <span>→</span>'; }});
 document.querySelector('#copy').addEventListener('click',()=>navigator.clipboard.writeText(report.textContent));
+function formatWebsiteReport(data){
+  const lines=[];
+  const add=(heading,items)=>{if(!items||!items.length)return;lines.push(heading);for(const item of items)lines.push('• '+(typeof item==='string'?item:JSON.stringify(item)));lines.push('');};
+  lines.push(data.title||'Website research report');
+  if(data.description)lines.push(data.description);
+  lines.push('Source: '+(data.source_url||'Not provided'));
+  if(data.canonical_url)lines.push('Canonical URL (publisher-provided): '+data.canonical_url);
+  if(data.published_date)lines.push('Published date (publisher-provided): '+data.published_date);
+  if(data.updated_date)lines.push('Updated date (publisher-provided): '+data.updated_date);
+  lines.push('Retrieved: '+(data.retrieved_at||'Not recorded'),'');
+  if(data.summary){lines.push('SUMMARY',data.summary,'');}
+  add('HEADINGS', (data.headings||[]).map(h=>h.level.toUpperCase()+': '+h.text));
+  add('CANDIDATE CLAIMS — NOT VERIFIED',data.claim_candidates);
+  add('NUMBERS AND PERCENTAGES FOUND',data.numeric_mentions);
+  add('EXTRACTED PAGE CONTENT',data.key_content);
+  add('LIMITATIONS',data.limitations);
+  lines.push('Research type: '+(data.research_type||'Page extraction only'));
+  return lines.join('\\n');
+}
 const websiteButton=document.querySelector('#research-website');
-websiteButton.addEventListener('click',async()=>{const url=document.querySelector('#website-url').value.trim();if(!url)return;websiteButton.disabled=true;websiteButton.textContent='Researching…';result.hidden=false;report.textContent='Checking robots.txt and retrieving the public webpage…';try{const res=await fetch('/api/research-website',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});const body=await res.json();if(!res.ok)throw new Error(body.detail||'Website research failed');report.textContent=JSON.stringify(body,null,2);}catch(e){report.textContent='Error: '+e.message;}finally{websiteButton.disabled=false;websiteButton.innerHTML='Research webpage <span>→</span>';}});
+websiteButton.addEventListener('click',async()=>{const url=document.querySelector('#website-url').value.trim();if(!url)return;websiteButton.disabled=true;websiteButton.textContent='Researching…';result.hidden=false;report.textContent='Checking robots.txt and retrieving the public webpage…';try{const res=await fetch('/api/research-website',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});const body=await res.json();if(!res.ok)throw new Error(body.detail||'Website research failed');report.textContent=formatWebsiteReport(body);}catch(e){report.textContent='Error: '+e.message;}finally{websiteButton.disabled=false;websiteButton.innerHTML='Research webpage <span>→</span>';}});
 </script>
 </body></html>
