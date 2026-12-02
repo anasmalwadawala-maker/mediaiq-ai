@@ -1,27 +1,41 @@
 """Deterministic extraction helpers for untrusted website HTML.
 
 This module deliberately does not perform network requests. URL fetching must
-use a separately reviewed SSRF-safe transport before this parser is exposed.
+use a separately reviewed SSRF-conscious transport before this parser is exposed.
 """
 from html import unescape
 from html.parser import HTMLParser
 import re
+from urllib.parse import urljoin
 
 
 _SKIP_TAGS = {"script", "style", "noscript", "svg", "iframe", "form", "nav", "footer"}
+_DATE_KEYS = {
+    "article:published_time": "published_date",
+    "datepublished": "published_date",
+    "publishdate": "published_date",
+    "date": "published_date",
+    "article:modified_time": "updated_date",
+    "datemodified": "updated_date",
+    "last-modified": "updated_date",
+    "modified": "updated_date",
+}
 
 
 def _clean(value: str) -> str:
-    return re.sub(r"\s+", " ", unescape(value)).strip()
+    return re.sub(r"\\s+", " ", unescape(value)).strip()
 
 
 class _PageParser(HTMLParser):
-    """Small, tolerant text extractor; nested inline/block tags don't reset text."""
+    """Tolerant text and basic metadata extractor."""
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.title_parts = []
         self.description = ""
+        self.canonical_url = ""
+        self.published_date = ""
+        self.updated_date = ""
         self.headings = []
         self.paragraphs = []
         self._skip_stack = []
@@ -64,8 +78,24 @@ class _PageParser(HTMLParser):
             self._skip_stack.append(tag)
             return
 
-        if tag == "meta" and attrs.get("name", "").lower() == "description":
-            self.description = attrs.get("content", "").strip()[:500]
+        if tag == "meta":
+            key = (attrs.get("property") or attrs.get("name") or attrs.get("itemprop") or "").lower()
+            content = _clean(attrs.get("content", ""))
+            if key == "description" and content:
+                self.description = content[:500]
+            elif key in _DATE_KEYS and content:
+                field = _DATE_KEYS[key]
+                if not getattr(self, field):
+                    setattr(self, field, content[:100])
+        elif tag == "link":
+            rel = {part.lower() for part in (attrs.get("rel") or "").split()}
+            href = (attrs.get("href") or "").strip()
+            if "canonical" in rel and href and not self.canonical_url:
+                self.canonical_url = href[:2048]
+        elif tag == "time":
+            value = (attrs.get("datetime") or "").strip()
+            if value and not self.published_date:
+                self.published_date = value[:100]
         elif tag == "title":
             self._title_active = True
             self._title_buffer = []
@@ -117,11 +147,15 @@ def extract_page_research(html: str, source_url: str = "") -> dict:
     paragraphs = list(dict.fromkeys(parser.paragraphs))[:30]
     headings = parser.headings[:40]
     text = " ".join(paragraphs)
-    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text) if s.strip()]
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\\s+", text) if s.strip()]
+    canonical = urljoin(source_url, parser.canonical_url) if parser.canonical_url and source_url else parser.canonical_url
     return {
         "source_url": source_url,
+        "canonical_url": canonical,
         "title": (parser.title_parts[0] if parser.title_parts else "")[:300],
         "description": parser.description,
+        "published_date": parser.published_date,
+        "updated_date": parser.updated_date,
         "headings": headings,
         "paragraph_count": len(paragraphs),
         "key_content": paragraphs[:12],
@@ -129,6 +163,7 @@ def extract_page_research(html: str, source_url: str = "") -> dict:
         "limitations": [
             "This is page-content extraction, not independent fact verification.",
             "Dynamic content, images, embedded documents and login-only content may be missing.",
+            "Dates and canonical URLs are publisher-provided metadata and have not been independently verified.",
             "Page text may be incomplete, promotional or biased; verify important claims with independent sources.",
         ],
     }
