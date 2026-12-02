@@ -33,7 +33,7 @@ MEDIAIQ_CONTAINER_RUNTIME=podman bash scripts/run_worker_sandbox.sh image ./samp
 
 The runner uses `podman unshare chown` to grant the container UID access to the output directory, then restores the original host ownership when it exits.
 
-The runner checks that Podman reports rootless mode before launching. The CI attack-test script verifies that input and root filesystems reject writes, unmounted host paths are not visible, outbound connections fail, and the explicit output mount remains writable. A separate CI check inspects cgroup memory, CPU and PID limits. No external URL, social platform, model host or API is contacted by the container.
+The runner checks that Podman reports rootless mode before launching. The CI attack-test script verifies that input and root filesystems reject writes, unmounted host paths are not visible, outbound connections fail, and the explicit output mount remains writable. A separate CI check inspects cgroup memory, CPU and PID limits. The test makes one deliberately blocked outbound connection attempt to confirm network isolation; no successful connection or platform/API access is intended.
 
 ## Limits and caveats
 
