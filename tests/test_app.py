@@ -144,3 +144,31 @@ def test_upload_streams_valid_image_without_full_read(monkeypatch):
         temporary.write(image_buffer.getvalue())
         temporary.flush()
         app_module._validate_upload_content(".png", app_module.Path(temporary.name))
+
+
+def test_analysis_returns_busy_when_concurrency_limit_reached():
+    import app as app_module
+    from io import BytesIO
+    from PIL import Image
+    image_buffer = BytesIO()
+    Image.new("RGB", (2, 2), "white").save(image_buffer, format="PNG")
+    assert app_module._analysis_semaphore.acquire(blocking=False)
+    try:
+        response = client.post("/api/analyze", files={"file": ("tiny.png", image_buffer.getvalue(), "image/png")})
+        assert response.status_code == 503
+        assert response.headers.get("retry-after") == "15"
+    finally:
+        app_module._analysis_semaphore.release()
+
+
+def test_analysis_semaphore_is_released_after_processing(monkeypatch):
+    import app as app_module
+    from io import BytesIO
+    from PIL import Image
+    image_buffer = BytesIO()
+    Image.new("RGB", (2, 2), "white").save(image_buffer, format="PNG")
+    monkeypatch.setattr(app_module, "image_ocr", lambda path: "sample text")
+    response = client.post("/api/analyze", files={"file": ("tiny.png", image_buffer.getvalue(), "image/png")})
+    assert response.status_code == 200
+    assert app_module._analysis_semaphore.acquire(blocking=False)
+    app_module._analysis_semaphore.release()
