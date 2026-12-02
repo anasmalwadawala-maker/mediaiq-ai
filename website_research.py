@@ -177,7 +177,7 @@ def extract_page_research(html: str, source_url: str = "") -> dict:
     reporting_periods = list(dict.fromkeys(
         match.group(0).strip()
         for match in re.finditer(
-            r"\\b(?:FY\\s*\\d{4}\\s*[-/]\\s*\\d{2,4}|Q[1-4]\\s*(?:FY\\s*)?\\d{4}|(?:January|February|March|April|May|June|July|August|September|October|November|December)\\s+\\d{4}|(?:19|20)\\d{2})\\b",
+            r"\b(?:FY\s*\d{4}\s*[-/]\s*\d{2,4}|Q[1-4]\s*(?:FY\s*)?\d{4}|(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}|(?:19|20)\d{2})\b",
             text,
             flags=re.IGNORECASE,
         )
