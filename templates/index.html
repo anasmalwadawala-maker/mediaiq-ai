@@ -64,7 +64,7 @@ function formatWebsiteReport(data){
   add('EXTRACTED PAGE CONTENT',data.key_content);
   add('LIMITATIONS',data.limitations);
   lines.push('Research type: '+(data.research_type||'Page extraction only'));
-  return lines.join('\\n');
+  return lines.join('\n');
 }
 
 function formatComparison(data){
@@ -92,7 +92,7 @@ function formatComparison(data){
     lines.push(item.interpretation,'');
   });
   (data.limitations||[]).forEach(item=>lines.push('LIMITATION: '+item));
-  return lines.join('\\n');
+  return lines.join('\n');
 }
 const compareButton=document.querySelector('#compare-sources');
 compareButton.addEventListener('click',async()=>{
