@@ -5,9 +5,11 @@ import math
 import os
 import resource
 import subprocess
-
-from transcription_backend import transcribe_audio
 from pathlib import Path
+
+from transcription_backend import transcribe_audio_with_metadata
+from transliteration_backend import transliterate_to_roman
+
 
 def apply_resource_limits():
     """Apply POSIX hard limits before importing media libraries."""
@@ -21,6 +23,7 @@ def apply_resource_limits():
     resource.setrlimit(resource.RLIMIT_FSIZE, (file_bytes, file_bytes))
     resource.setrlimit(resource.RLIMIT_NOFILE, (64, 64))
 
+
 MAX_OCR_PIXELS = 40_000_000
 OCR_TIMEOUT_SECONDS = 20
 
@@ -28,15 +31,37 @@ OCR_TIMEOUT_SECONDS = 20
 def ocr_image(path):
     from PIL import Image
     import pytesseract
+
+    languages = os.getenv("TESSERACT_LANGUAGES", "eng").strip()
+    if not languages:
+        languages = "eng"
     with Image.open(path) as image:
         width, height = image.size
         if width <= 0 or height <= 0 or width * height > MAX_OCR_PIXELS:
             raise ValueError("Image dimensions exceed the OCR safety limit.")
-        # Bound the external Tesseract process; the worker's CPU limit alone
-        # does not provide a wall-clock timeout for a child waiting on I/O.
         return pytesseract.image_to_string(
-            image, timeout=OCR_TIMEOUT_SECONDS
+            image, lang=languages, timeout=OCR_TIMEOUT_SECONDS
         ).strip()
+
+
+def _transcribe_with_optional_roman(text_result: dict, notes: list) -> dict:
+    """Keep Whisper text untouched; add Roman transliteration only for Hindi/Urdu."""
+    transcript = str(text_result.get("transcript", ""))
+    language = text_result.get("language")
+    result = {
+        "transcript": transcript,
+        "transcript_language": language if isinstance(language, str) else None,
+        "transcript_roman": "",
+    }
+    if language in {"hi", "ur"} and transcript:
+        try:
+            result["transcript_roman"] = transliterate_to_roman(transcript, language)
+        except RuntimeError:
+            # Transliteration is optional until its model/dependencies are installed.
+            notes.append(
+                "Roman transliteration is unavailable; the original transcript is preserved."
+            )
+    return result
 
 
 def extract_video_frames(source: Path, output_dir: Path):
@@ -53,24 +78,35 @@ def extract_video_frames(source: Path, output_dir: Path):
 
 
 def run(kind, source, output_dir):
-    result = {"ocr_text": "", "transcript": "", "video_frames_sampled": 0, "notes": []}
+    result = {
+        "ocr_text": "",
+        "transcript": "",
+        "transcript_language": None,
+        "transcript_roman": "",
+        "video_frames_sampled": 0,
+        "notes": [],
+    }
     if kind == "image":
         result["ocr_text"] = ocr_image(source)
-    elif kind == "audio":
-        result["transcript"] = transcribe_audio(source)
-    elif kind == "video":
-        result["transcript"] = transcribe_audio(source)
-        frames = extract_video_frames(source, output_dir)
-        result["video_frames_sampled"] = len(frames)
-        result["ocr_text"] = "\n".join(text for text in (ocr_image(frame) for frame in frames) if text).strip()
-        if not frames:
-            result["notes"].append("No video frames extracted.")
+    elif kind in {"audio", "video"}:
+        text_result = transcribe_audio_with_metadata(source)
+        result.update(_transcribe_with_optional_roman(text_result, result["notes"]))
+        if kind == "video":
+            frames = extract_video_frames(source, output_dir)
+            result["video_frames_sampled"] = len(frames)
+            result["ocr_text"] = "\\n".join(
+                text for text in (ocr_image(frame) for frame in frames) if text
+            ).strip()
+            if not frames:
+                result["notes"].append("No video frames extracted.")
     else:
         raise ValueError("Unsupported worker media type.")
     result["ocr_text"] = str(result.get("ocr_text", ""))[:50000]
     result["transcript"] = str(result.get("transcript", ""))[:50000]
+    result["transcript_roman"] = str(result.get("transcript_roman", ""))[:50000]
     result["notes"] = [str(note)[:500] for note in result.get("notes", [])[:10]]
     return result
+
 
 def main():
     parser = argparse.ArgumentParser()
@@ -85,11 +121,11 @@ def main():
     apply_resource_limits()
     print(json.dumps(run(args.kind, source, output_dir)))
 
+
 if __name__ == "__main__":
     try:
         main()
     except Exception as exc:
-        # Detailed subprocess diagnostics are opt-in for CI tests only.
         if os.getenv("MEDIAIQ_WORKER_TEST_DEBUG") == "1":
             detail = getattr(exc, "stderr", b"")
             if isinstance(detail, bytes):
