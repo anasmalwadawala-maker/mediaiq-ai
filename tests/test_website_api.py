@@ -51,3 +51,26 @@ def test_website_research_returns_extracted_brief(monkeypatch):
     assert data["research_type"].startswith("page extraction")
     assert data["retrieved_at"]
     assert "not independent fact verification" in data["limitations"][0]
+
+
+def test_website_research_rate_limit_returns_429(monkeypatch):
+    monkeypatch.setattr(app_module, "_allow_website_request", lambda _ip: False)
+
+    async def should_not_fetch(_url):
+        pytest.fail("Fetcher must not run when the request is rate-limited")
+
+    monkeypatch.setattr(app_module, "fetch_public_html", should_not_fetch)
+    response = client.post(
+        "/api/research-website",
+        json={"url": "https://example.com/article"},
+    )
+    assert response.status_code == 429
+    assert response.headers["retry-after"] == "60"
+
+
+def test_website_research_rejects_overlong_url():
+    response = client.post(
+        "/api/research-website",
+        json={"url": "https://example.com/" + ("a" * 2100)},
+    )
+    assert response.status_code == 422
