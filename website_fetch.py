@@ -25,7 +25,18 @@ def validate_public_url(url: str) -> str:
         raise ValueError("URLs containing credentials are not allowed.")
     if port is not None and port != _PORTS[scheme]:
         raise ValueError("Nonstandard website ports are not allowed.")
-    host = parts.hostname.rstrip(".").encode("idna").decode("ascii").lower()
+    try:
+        host = parts.hostname.rstrip(".").encode("idna").decode("ascii").lower()
+    except UnicodeError as exc:
+        raise ValueError("The website hostname is invalid.") from exc
+    labels = host.split(".")
+    if (len(host) > 253 or any(
+        not label or len(label) > 63
+        or not label[0].isalnum() or not label[-1].isalnum()
+        or any(not (char.isalnum() or char == "-") for char in label)
+        for label in labels
+    )):
+        raise ValueError("The website hostname is invalid.")
     try:
         ipaddress.ip_address(host)
     except ValueError:
@@ -46,7 +57,9 @@ class PublicOnlyResolver(aiohttp.abc.AbstractResolver):
         vetted, seen = [], set()
         for answer_family, _, proto, _, sockaddr in answers:
             address = sockaddr[0]
-            ip = ipaddress.ip_address(address.split("%", 1)[0])
+            if "%" in address:
+                raise OSError("Scoped IP addresses are not allowed.")
+            ip = ipaddress.ip_address(address)
             if not ip.is_global:
                 raise OSError("The website domain resolves to a non-public IP address.")
             key = (answer_family, address)
@@ -94,4 +107,9 @@ async def fetch_public_html(url: str) -> tuple[str, str]:
                     raise ValueError("The webpage is larger than the 2 MB limit.")
                 chunks.append(chunk)
             raw = b"".join(chunks)
-            return raw.decode(response.charset or "utf-8", errors="replace"), str(response.url)
+            encoding = response.charset or "utf-8"
+            try:
+                html = raw.decode(encoding, errors="replace")
+            except LookupError:
+                html = raw.decode("utf-8", errors="replace")
+            return html, str(response.url)
