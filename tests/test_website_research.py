@@ -182,3 +182,15 @@ def test_missing_source_attribution_is_reported_as_missing_not_unreliable():
     assert signals["author_attribution"]["present"] is False
     assert signals["publisher_identity"]["present"] is False
     assert signals["publication_date"]["present"] is False
+
+
+def test_numeric_mentions_include_the_sentence_context_not_a_truth_judgment():
+    result = extract_page_research(
+        "<p>The company reported revenue of 1,250 units in 2025. "
+        "The survey included 42 participating businesses.</p>",
+        "https://example.com/report"
+    )
+    assert "1,250" in result["numeric_mentions"]
+    assert "42" in result["numeric_mentions"]
+    assert any("revenue of 1,250 units" in item["sentence"] for item in result["numeric_contexts"])
+    assert any("42 participating businesses" in item["sentence"] for item in result["numeric_contexts"])
