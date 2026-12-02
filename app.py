@@ -3,11 +3,15 @@ from tempfile import TemporaryDirectory
 import os
 import subprocess
 from datetime import datetime, timezone
+from collections import defaultdict, deque
+from threading import Lock
+import time
 
 from website_fetch import fetch_public_html
 from website_research import extract_page_research
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from pydantic import BaseModel, Field
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -19,6 +23,35 @@ ALLOWED = {
     ".mp4": "video", ".mov": "video", ".webm": "video", ".mkv": "video",
 }
 app = FastAPI(title="MEDIAIQ AI", version="0.1.0")
+
+# Process-local guardrail: production deployments need a shared/edge rate limiter.
+_WEBSITE_RATE_WINDOW_SECONDS = 60
+_WEBSITE_RATE_MAX_REQUESTS = 5
+_website_request_times = defaultdict(deque)
+_website_rate_lock = Lock()
+
+
+class WebsiteResearchRequest(BaseModel):
+    url: str = Field(min_length=1, max_length=2048)
+
+
+def _allow_website_request(client_ip: str, now: float | None = None) -> bool:
+    """Allow at most five website-research requests per client IP per minute."""
+    now = time.monotonic() if now is None else now
+    cutoff = now - _WEBSITE_RATE_WINDOW_SECONDS
+    with _website_rate_lock:
+        # Prune expired entries and empty client buckets to bound memory use.
+        for key in list(_website_request_times):
+            bucket = _website_request_times[key]
+            while bucket and bucket[0] <= cutoff:
+                bucket.popleft()
+            if not bucket:
+                del _website_request_times[key]
+        bucket = _website_request_times[client_ip]
+        if len(bucket) >= _WEBSITE_RATE_MAX_REQUESTS:
+            return False
+        bucket.append(now)
+        return True
 app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
 
 
@@ -33,12 +66,16 @@ def home():
 
 
 @app.post("/api/research-website")
-async def research_website(payload: dict):
-    url = payload.get("url") if isinstance(payload, dict) else None
-    if not isinstance(url, str) or not url.strip():
-        raise HTTPException(status_code=422, detail="Provide one public website URL.")
+async def research_website(payload: WebsiteResearchRequest, request: Request):
+    client_ip = request.client.host if request.client else "unknown"
+    if not _allow_website_request(client_ip):
+        raise HTTPException(
+            status_code=429,
+            detail="Website research limit reached. Try again in about one minute.",
+            headers={"Retry-After": "60"},
+        )
     try:
-        html, source_url = await fetch_public_html(url.strip())
+        html, source_url = await fetch_public_html(payload.url.strip())
         result = extract_page_research(html, source_url=source_url)
         result["retrieved_at"] = datetime.now(timezone.utc).isoformat()
         result["research_type"] = "page extraction; not independent fact verification"
