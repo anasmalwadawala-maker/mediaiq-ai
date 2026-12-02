@@ -1,0 +1,39 @@
+# MEDIAIQ AI — Website Research Module (MVP specification)
+
+## User goal
+Allow a user to submit a public website URL and get a research brief based on the page's accessible content. This is a separate input mode alongside uploaded image, audio and video analysis.
+
+## Planned user experience
+1. Paste one public website URL.
+2. MEDIAIQ validates the URL and explains whether the page can be accessed.
+3. Retrieve only the requested page (not a full-site crawler in the first version).
+4. Extract readable page text and metadata: page title, description, headings, canonical URL, publication/update date when clearly present.
+5. Produce a structured research output:
+   - concise page summary;
+   - key claims and supporting page excerpts;
+   - named entities and topics;
+   - important dates/numbers found in the page;
+   - limitations, missing context and possible bias;
+   - source URL and retrieval timestamp.
+6. Clearly distinguish what the page says from independently verified facts. The first version must not label claims as true or false without corroborating sources.
+
+## Free-first implementation approach
+- Start with a single-page public HTML reader using open-source libraries and the existing FastAPI application.
+- No paid AI API or API key is required for extraction. A deterministic extractive summary can be used initially; optional AI interpretation must be a separate later decision after provider, privacy, license and cost review.
+- Do not promise access to pages that require login, paywalls, CAPTCHA, JavaScript rendering, or block automated requests.
+- Do not scrape social platforms or bypass access controls. Respect robots.txt, site terms, copyright, rate limits and publisher restrictions.
+- Do not download whole websites in the MVP. Add multi-page crawling only after a separate scope and safety review.
+
+## Mandatory security requirements before enabling server-side URL fetching
+- Accept only absolute HTTP/HTTPS URLs; reject credentials in URLs and unusual ports.
+- Resolve hostnames and reject loopback, private, link-local, multicast, reserved and cloud-metadata IP ranges for both IPv4 and IPv6.
+- Prevent DNS rebinding and re-check every destination after DNS resolution.
+- Disable automatic redirects; if redirects are supported later, validate every redirect target from scratch and cap redirect hops.
+- Set strict connection/read timeouts, response-size limits, content-type allowlists and per-user request quotas.
+- Do not execute page scripts, load subresources, render arbitrary HTML, or pass page content to shell commands.
+- Parse HTML as untrusted input; strip scripts, styles, forms and hidden content. Escape all extracted text in the UI.
+- Keep outbound fetching isolated from internal services and secrets. Log only minimal diagnostic metadata.
+- Add tests for localhost/private IPs, IPv6, DNS rebinding cases, redirects to blocked addresses, oversized responses, non-HTML responses, malformed URLs and timeouts.
+
+## Current status
+Specification only. No website-fetching endpoint or UI is enabled yet. This module must pass security and functional tests before it is exposed. The current media-upload MVP remains unchanged. No deployment, merge or launch is authorized by this document.
