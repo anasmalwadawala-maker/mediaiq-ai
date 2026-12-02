@@ -65,7 +65,7 @@ def test_worker_extracts_video_frames_with_real_ffmpeg(tmp_path):
     image_path = tmp_path / "frame.png"; make_test_image(image_path)
     video_path = tmp_path / "sample.mp4"
     subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-loop", "1",
-        "-i", str(image_path), "-t", "1", "-r", "1", "-pix_fmt", "yuv420p",
+        "-i", str(image_path), "-t", "11", "-r", "1", "-pix_fmt", "yuv420p",
         str(video_path)], check=True, timeout=30, capture_output=True)
     result = invoke_worker("video", video_path, tmp_path, fake_whisper_package(tmp_path))
     assert result["transcript"] == "MEDIAIQ AUDIO TEST"
