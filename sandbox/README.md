@@ -27,7 +27,7 @@ podman build -f sandbox/Dockerfile -t mediaiq-worker:poc .
 Create a local PNG with readable text, then run:
 
 ```bash
-MEDIAIQ_CONTAINER_RUNTIME=docker bash scripts/run_worker_sandbox.sh image ./sample.png ./sandbox-output
+MEDIAIQ_CONTAINER_RUNTIME=podman bash scripts/run_worker_sandbox.sh image ./sample.png ./sandbox-output
 ```
 
 The runner uses `podman unshare chown` to grant the container UID access to the output directory, then restores the original host ownership when it exits.
