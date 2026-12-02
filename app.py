@@ -178,6 +178,18 @@ async def compare_sources(payload: SourceComparisonRequest, request: Request):
     }
 
 
+def probe_media_duration(path: Path) -> float:
+    """Read media duration with a bounded ffprobe subprocess; fail closed."""
+    ffprobe = os.getenv("FFPROBE_PATH", "ffprobe")
+    try:
+        result = subprocess.run([ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(path)], check=True, timeout=FFPROBE_TIMEOUT_SECONDS, capture_output=True, text=True)
+        duration = float(result.stdout.strip())
+        if not math.isfinite(duration) or duration <= 0:
+            raise ValueError("Media duration could not be determined.")
+        return duration
+    except (FileNotFoundError, subprocess.SubprocessError, ValueError) as exc:
+        raise RuntimeError("Media duration check unavailable; install FFmpeg/ffprobe and retry.") from exc
+
 def run_isolated_media_worker(kind: str, source: Path, output_dir: Path) -> dict:
     """Run OCR/transcription in a resource-limited child process."""
     if os.name != "posix":
