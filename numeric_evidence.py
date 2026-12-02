@@ -1,26 +1,19 @@
 """Conservative comparison of numeric evidence extracted from public pages.
 
-This module flags potentially different reported values only when the metric,
-unit and stated year are comparable. It does not verify which value is correct.
+Only matching metric, unit and stated year can trigger a discrepancy flag.
+This module never determines which source is correct.
 """
 import re
 
-_NUMBER = re.compile(r"(?<!\\w)(\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?%?(?!\\w)")
+_NUMBER = re.compile(r"(?<!\w)(\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%?(?!\w)")
 _METRICS = (
     "revenue", "profit", "loss", "sales", "population", "jobs", "employees",
     "users", "customers", "participants", "businesses", "deaths", "cases",
-    " exports", "imports", "growth", "unemployment", "inflation",
+    "exports", "imports", "growth", "unemployment", "inflation",
 )
-_UNITS = (
-    "percent", "percentage", "people", "persons", "jobs", "employees",
-    "businesses", "companies", "users", "customers", "participants",
-    "million", "billion", "thousand", "crore", "lakh", "usd", "inr",
-    "rupees", "dollars", "euros", "tonnes", "tons", "kg", "km",
-)
-
-
-def _number_value(raw):
-    return float(raw.replace(",", "").rstrip("%"))
+_CURRENCIES = ("usd", "inr", "rupees", "dollars", "euros")
+_SCALES = ("million", "billion", "thousand", "crore", "lakh")
+_COUNTS = ("people", "persons", "jobs", "employees", "businesses", "companies", "users", "customers", "participants")
 
 
 def _context(sentence):
@@ -29,15 +22,19 @@ def _context(sentence):
     if not match:
         return None
     raw = match.group(0)
-    before = lower[:match.start()]
-    after = lower[match.end():]
-    metric = next((m.strip() for m in _METRICS if re.search(r"\\b" + re.escape(m.strip()) + r"\\b", before)), "")
-    unit = "%" if raw.endswith("%") else next(
-        (u for u in _UNITS if re.search(r"\\b" + re.escape(u) + r"\\b", after)), ""
-    )
-    year_match = re.search(r"\\b(?:19|20)\\d{2}\\b", lower)
+    before, after = lower[:match.start()], lower[match.end():]
+    metric = next((m for m in _METRICS if re.search(r"\b" + re.escape(m) + r"\b", before)), "")
+    if raw.endswith("%"):
+        unit = "%"
+    else:
+        currency = next((u for u in _CURRENCIES if re.search(r"\b" + re.escape(u) + r"\b", after)), "")
+        scale = next((u for u in _SCALES if re.search(r"\b" + re.escape(u) + r"\b", after)), "")
+        count = next((u for u in _COUNTS if re.search(r"\b" + re.escape(u) + r"\b", after)), "")
+        unit = " ".join(part for part in (scale, currency or count) if part)
+    year_match = re.search(r"\b(?:19|20)\d{2}\b", lower)
     year = year_match.group(0) if year_match else ""
-    return {"value": _number_value(raw), "raw_value": raw, "metric": metric, "unit": unit, "year": year}
+    return {"value": float(raw.replace(",", "").rstrip("%")), "raw_value": raw,
+            "metric": metric, "unit": unit, "year": year}
 
 
 def compare_numeric_evidence(briefs):
