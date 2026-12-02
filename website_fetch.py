@@ -1,0 +1,97 @@
+"""SSRF-conscious single-page HTML fetcher; deliberately not API-exposed yet."""
+import asyncio
+import ipaddress
+import socket
+from urllib.parse import urlsplit
+import aiohttp
+
+MAX_HTML_BYTES = 2 * 1024 * 1024
+_ALLOWED_TYPES = {"text/html", "application/xhtml+xml"}
+_PORTS = {"http": 80, "https": 443}
+
+
+def validate_public_url(url: str) -> str:
+    if not isinstance(url, str) or not url or len(url) > 2048:
+        raise ValueError("Provide one valid public website URL.")
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError as exc:
+        raise ValueError("The website URL is malformed.") from exc
+    scheme = parts.scheme.lower()
+    if scheme not in _PORTS or not parts.hostname:
+        raise ValueError("Only absolute HTTP or HTTPS website URLs are allowed.")
+    if parts.username is not None or parts.password is not None:
+        raise ValueError("URLs containing credentials are not allowed.")
+    if port is not None and port != _PORTS[scheme]:
+        raise ValueError("Nonstandard website ports are not allowed.")
+    host = parts.hostname.rstrip(".").encode("idna").decode("ascii").lower()
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    else:
+        raise ValueError("IP-address URLs are not supported; use a public domain.")
+    if not host or host == "localhost" or host.endswith(".localhost"):
+        raise ValueError("Localhost destinations are not allowed.")
+    return parts._replace(fragment="", netloc=host + (f":{port}" if port else "")).geturl()
+
+
+class PublicOnlyResolver(aiohttp.abc.AbstractResolver):
+    """Validate DNS answers and return those exact addresses for the connection."""
+    async def resolve(self, host, port=0, family=socket.AF_UNSPEC):
+        answers = await asyncio.get_running_loop().getaddrinfo(
+            host, port, family=family, type=socket.SOCK_STREAM
+        )
+        vetted, seen = [], set()
+        for answer_family, _, proto, _, sockaddr in answers:
+            address = sockaddr[0]
+            ip = ipaddress.ip_address(address.split("%", 1)[0])
+            if not ip.is_global:
+                raise OSError("The website domain resolves to a non-public IP address.")
+            key = (answer_family, address)
+            if key in seen:
+                continue
+            seen.add(key)
+            vetted.append({
+                "hostname": host, "host": address, "port": port,
+                "family": answer_family, "proto": proto,
+                "flags": socket.AI_NUMERICHOST,
+            })
+        if not vetted:
+            raise OSError("The website domain did not resolve to a public IP address.")
+        return vetted
+
+    async def close(self):
+        return None
+
+
+async def fetch_public_html(url: str) -> tuple[str, str]:
+    safe_url = validate_public_url(url)
+    timeout = aiohttp.ClientTimeout(total=12, connect=5, sock_read=7)
+    connector = aiohttp.TCPConnector(
+        resolver=PublicOnlyResolver(), use_dns_cache=False, limit=1
+    )
+    async with aiohttp.ClientSession(
+        connector=connector, timeout=timeout, trust_env=False,
+        auto_decompress=True,
+        headers={"User-Agent": "MEDIAIQ-AI-Research/0.1"},
+    ) as session:
+        async with session.get(safe_url, allow_redirects=False, max_redirects=0) as response:
+            if 300 <= response.status < 400:
+                raise ValueError("Redirects are disabled for safety.")
+            if response.status != 200:
+                raise ValueError(f"The website returned HTTP {response.status}.")
+            content_type = response.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+            if content_type not in _ALLOWED_TYPES:
+                raise ValueError("The URL did not return an HTML page.")
+            if response.content_length is not None and response.content_length > MAX_HTML_BYTES:
+                raise ValueError("The webpage is larger than the 2 MB limit.")
+            chunks, total = [], 0
+            async for chunk in response.content.iter_chunked(65536):
+                total += len(chunk)
+                if total > MAX_HTML_BYTES:
+                    raise ValueError("The webpage is larger than the 2 MB limit.")
+                chunks.append(chunk)
+            raw = b"".join(chunks)
+            return raw.decode(response.charset or "utf-8", errors="replace"), str(response.url)
