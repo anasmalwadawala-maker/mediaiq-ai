@@ -15,6 +15,14 @@
 <button id="analyse" disabled>Analyse media <span>→</span></button>
 <p class="privacy">Your file is processed by this server and temporary files are deleted after analysis. Do not upload private media to a server you do not control.</p>
 </section>
+<section class="panel website-panel">
+<h2>Research a public webpage</h2>
+<p class="sub">Paste one public article or webpage URL. MEDIAIQ extracts accessible page text; it does not verify claims independently.</p>
+<label for="website-url">Website URL</label>
+<input id="website-url" type="url" placeholder="https://example.com/article" autocomplete="url">
+<button id="research-website">Research webpage <span>→</span></button>
+<p class="privacy">Only public HTML pages are supported. Login pages, paywalls, CAPTCHA, redirects and pages disallowed by robots.txt are not bypassed.</p>
+</section>
 <section class="result" id="result" hidden><div class="result-head"><h2>Analysis report</h2><button class="copy" id="copy">Copy report</button></div><pre id="report"></pre></section>
 </main>
 <footer>MEDIAIQ AI <span>·</span> Experimental MVP — not a forensic or fact-verification tool.</footer>
@@ -23,5 +31,7 @@ const input=document.querySelector('#media'), selected=document.querySelector('#
 input.addEventListener('change',()=>{const f=input.files[0];selected.textContent=f?f.name+' · '+(f.size/1048576).toFixed(2)+' MB':'No file selected';button.disabled=!f;});
 button.addEventListener('click',async()=>{const f=input.files[0];if(!f)return;button.disabled=true;button.textContent='Analysing…';result.hidden=false;report.textContent='Processing on the server. Large audio/video files may take time.';try{const data=new FormData();data.append('file',f);const res=await fetch('/api/analyze',{method:'POST',body:data});const body=await res.json();if(!res.ok)throw new Error(body.detail||'Analysis failed');report.textContent=JSON.stringify(body,null,2);}catch(e){report.textContent='Error: '+e.message;}finally{button.disabled=false;button.innerHTML='Analyse media <span>→</span>'; }});
 document.querySelector('#copy').addEventListener('click',()=>navigator.clipboard.writeText(report.textContent));
+const websiteButton=document.querySelector('#research-website');
+websiteButton.addEventListener('click',async()=>{const url=document.querySelector('#website-url').value.trim();if(!url)return;websiteButton.disabled=true;websiteButton.textContent='Researching…';result.hidden=false;report.textContent='Checking robots.txt and retrieving the public webpage…';try{const res=await fetch('/api/research-website',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});const body=await res.json();if(!res.ok)throw new Error(body.detail||'Website research failed');report.textContent=JSON.stringify(body,null,2);}catch(e){report.textContent='Error: '+e.message;}finally{websiteButton.disabled=false;websiteButton.innerHTML='Research webpage <span>→</span>';}});
 </script>
 </body></html>
