@@ -28,10 +28,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
       - name: Install rootless Podman prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install -y podman uidmap fuse-overlayfs tesseract-ocr
+          sudo apt-get install -y podman uidmap fuse-overlayfs tesseract-ocr fonts-dejavu-core
           runner_user="$(id -un)"
           if ! grep -q "^${runner_user}:" /etc/subuid; then
             echo "${runner_user}:100000:65536" | sudo tee -a /etc/subuid
@@ -51,7 +55,7 @@ jobs:
 
       - name: Create OCR fixture
         run: |
-          python -m pip install --user "Pillow>=10,<13"
+          python -m pip install "Pillow>=10,<13"
           python - <<'PY'
           from PIL import Image, ImageDraw, ImageFont
           image = Image.new("RGB", (640, 180), "white")
@@ -67,6 +71,6 @@ jobs:
           MEDIAIQ_CONTAINER_RUNTIME: podman
         run: |
           mkdir -p sandbox-output
-          scripts/run_worker_sandbox.sh image sandbox-fixture.png sandbox-output | tee sandbox-result.json
+          bash scripts/run_worker_sandbox.sh image sandbox-fixture.png sandbox-output | tee sandbox-result.json
           grep -q '"ocr_text"' sandbox-result.json
           grep -q 'MEDIAIQ' sandbox-result.json
