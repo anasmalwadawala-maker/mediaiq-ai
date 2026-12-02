@@ -75,6 +75,13 @@ function formatComparison(data){
     item.textual_matches.forEach(match=>lines.push('• '+match.source_url+' · overlap '+Math.round(match.word_overlap*100)+'% · '+match.excerpt));
     lines.push(item.interpretation,'');
   });
+  lines.push('NUMERIC COMPARISON — POTENTIAL DIFFERENCES, NOT FACT CHECKING');
+  (data.numeric_comparison||[]).forEach(item=>{
+    lines.push('Status: '+item.status+' · Metric: '+(item.metric||'not established')+' · Unit: '+(item.unit||'not established')+' · Year: '+(item.year||'not established'));
+    lines.push('Source A: '+item.source_a.url+' · Value: '+item.source_a.value+' · '+item.source_a.sentence);
+    lines.push('Source B: '+item.source_b.url+' · Value: '+item.source_b.value+' · '+item.source_b.sentence);
+    lines.push(item.interpretation,'');
+  });
   (data.limitations||[]).forEach(item=>lines.push('LIMITATION: '+item));
   return lines.join('\\n');
 }
