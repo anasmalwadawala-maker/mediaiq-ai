@@ -77,9 +77,16 @@ function formatComparison(data){
     item.textual_matches.forEach(match=>lines.push('• '+match.source_url+' · overlap '+Math.round(match.word_overlap*100)+'% · '+match.excerpt));
     lines.push(item.interpretation,'');
   });
+  lines.push('SOURCE OVERLAP — DUPLICATE SIGNALS, NOT COPYING OR OWNERSHIP PROOF');
+  (data.source_overlap||[]).forEach(item=>{
+    lines.push('Status: '+item.status+' · Text overlap: '+Math.round(item.text_overlap*100)+'% · Same canonical URL: '+item.same_canonical_url);
+    lines.push('Source A: '+item.source_a+' · Source B: '+item.source_b);
+    lines.push(item.interpretation,'');
+  });
+  if(!(data.source_overlap||[]).length)lines.push('No same-canonical or high text-overlap pairs detected. This is not proof of independent sources.','');
   lines.push('NUMERIC COMPARISON — POTENTIAL DIFFERENCES, NOT FACT CHECKING');
   (data.numeric_comparison||[]).forEach(item=>{
-    lines.push('Status: '+item.status+' · Metric: '+(item.metric||'not established')+' · Unit: '+(item.unit||'not established')+' · Year: '+(item.year||'not established'));
+    lines.push('Status: '+item.status+' · Metric: '+(item.metric||'not established')+' · Unit: '+(item.unit||'not established')+' · Period: '+(item.reporting_period||item.year||'not established'));
     lines.push('Source A: '+item.source_a.url+' · Value: '+item.source_a.value+' · '+item.source_a.sentence);
     lines.push('Source B: '+item.source_b.url+' · Value: '+item.source_b.value+' · '+item.source_b.sentence);
     lines.push(item.interpretation,'');
