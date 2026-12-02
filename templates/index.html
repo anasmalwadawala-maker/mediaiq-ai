@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101b35"><title>MEDIAIQ AI — Media intelligence</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header><a class="brand" href="/">MEDIA<span>IQ</span> AI</a><span class="tag">PRIVATE · LOCAL-FIRST</span></header>
+<main>
+<section class="hero"><p class="eyebrow">UNDERSTAND YOUR MEDIA</p><h1>Turn media into <em>meaning.</em></h1><p class="sub">Extract visible text and spoken words from images, audio and video you have permission to analyse.</p></section>
+<section class="panel">
+<label class="drop" for="media"><span class="symbol">＋</span><strong>Choose a media file</strong><span>Images, audio or video · Up to 100 MB</span><input id="media" type="file" accept="image/png,image/jpeg,image/webp,audio/*,video/*"></label>
+<div class="selected" id="selected">No file selected</div>
+<button id="analyse" disabled>Analyse media <span>→</span></button>
+<p class="privacy">Your file is processed by this server and temporary files are deleted after analysis. Do not upload private media to a server you do not control.</p>
+</section>
+<section class="panel website-panel">
+<h2>Research a public webpage</h2>
+<p class="sub">Paste one public article or webpage URL. MEDIAIQ extracts accessible page text; it does not verify claims independently.</p>
+<label for="website-url">Website URL</label>
+<input id="website-url" type="url" placeholder="https://example.com/article" autocomplete="url">
+<button id="research-website">Research webpage <span>→</span></button>
+<p class="privacy">Only public HTML pages are supported. Login pages, paywalls, CAPTCHA, redirects and pages disallowed by robots.txt are not bypassed.</p>
+</section>
+<section class="panel">
+<h2>Compare public sources</h2>
+<p class="sub">Compare page wording across two or three different hostnames. Similar wording is not proof that a claim is true or independently confirmed.</p>
+<label for="compare-url-1">Source URL 1</label>
+<input id="compare-url-1" type="url" placeholder="https://source-one.example/article">
+<label for="compare-url-2">Source URL 2</label>
+<input id="compare-url-2" type="url" placeholder="https://source-two.example/article">
+<label for="compare-url-3">Source URL 3 (optional)</label>
+<input id="compare-url-3" type="url" placeholder="https://source-three.example/article">
+<button id="compare-sources">Compare sources <span>→</span></button>
+<p class="privacy">Only public HTML pages allowed by robots.txt are fetched. Different hostnames do not guarantee independent ownership or reporting.</p>
+</section>
+<section class="result" id="result" aria-live="polite" aria-atomic="true" hidden><div class="result-head"><h2>Analysis report</h2><button class="copy" id="copy">Copy report</button></div><pre id="report"></pre></section>
+</main>
+<footer>MEDIAIQ AI <span>·</span> Experimental MVP — not a forensic or fact-verification tool.</footer>
+<script>
+const input=document.querySelector('#media'), selected=document.querySelector('#selected'), button=document.querySelector('#analyse'), result=document.querySelector('#result'), report=document.querySelector('#report');
+input.addEventListener('change',()=>{const f=input.files[0];selected.textContent=f?f.name+' · '+(f.size/1048576).toFixed(2)+' MB':'No file selected';button.disabled=!f;});
+button.addEventListener('click',async()=>{const f=input.files[0];if(!f)return;button.disabled=true;button.textContent='Analysing…';result.hidden=false;report.textContent='Processing on the server. Large audio/video files may take time.';try{const data=new FormData();data.append('file',f);const res=await fetch('/api/analyze',{method:'POST',body:data});const body=await res.json();if(!res.ok)throw new Error(body.detail||'Analysis failed');report.textContent=JSON.stringify(body,null,2);}catch(e){report.textContent='Error: '+e.message;}finally{button.disabled=false;button.innerHTML='Analyse media <span>→</span>'; }});
+document.querySelector('#copy').addEventListener('click',()=>navigator.clipboard.writeText(report.textContent));
+function formatWebsiteReport(data){
+  const lines=[];
+  const add=(heading,items)=>{if(!items||!items.length)return;lines.push(heading);for(const item of items)lines.push('• '+(typeof item==='string'?item:JSON.stringify(item)));lines.push('');};
+  lines.push(data.title||'Website research report');
+  if(data.description)lines.push(data.description);
+  lines.push('Source: '+(data.source_url||'Not provided'));
+  if(data.canonical_url)lines.push('Canonical URL (publisher-provided): '+data.canonical_url);
+  if(data.published_date)lines.push('Published date (publisher-provided): '+data.published_date);
+  if(data.updated_date)lines.push('Updated date (publisher-provided): '+data.updated_date);
+  lines.push('Retrieved: '+(data.retrieved_at||'Not recorded'),'');
+  if(data.summary){lines.push('SUMMARY',data.summary,'');}
+  add('HEADINGS', (data.headings||[]).map(h=>h.level.toUpperCase()+': '+h.text));
+  add('CANDIDATE CLAIMS — NOT VERIFIED',data.claim_candidates);
+  add('SOURCE ATTRIBUTION SIGNALS — UNVERIFIED', (data.attribution_signals||[]).map(s=>s.signal+': '+(s.present?'present':'not found')+(s.value?' · '+s.value:'')+' — '+s.meaning));
+  add('REPORTING PERIODS FOUND — PAGE TEXT, NOT VERIFIED',data.reporting_periods);
+  if(data.evidence_context){lines.push('EVIDENCE CONTEXT — METADATA CHECKLIST ONLY');lines.push('Available signals: '+(data.evidence_context.available_signals||[]).join(', '));lines.push('Missing signals: '+(data.evidence_context.missing_signals||[]).join(', '));lines.push(data.evidence_context.note,'');}
+  add('NUMBERS AND PERCENTAGES FOUND',data.numeric_mentions);
+  add('NUMERIC CLAIM CONTEXT — NOT VERIFIED',(data.numeric_contexts||[]).map(n=>n.sentence));
+  add('EXTRACTED PAGE CONTENT',data.key_content);
+  add('LIMITATIONS',data.limitations);
+  lines.push('Research type: '+(data.research_type||'Page extraction only'));
+  return lines.join('\n');
+}
+
+function formatComparison(data){
+  const lines=['SOURCE COMPARISON','Research type: '+data.research_type,''];
+  (data.sources||[]).forEach((source,i)=>{lines.push('SOURCE '+(i+1));lines.push(formatWebsiteReport(source));lines.push('');});
+  lines.push('TEXTUAL OVERLAP — NOT FACT VERIFICATION');
+  (data.comparison||[]).forEach(item=>{
+    lines.push('Claim from '+item.claim_source_url+': '+item.claim);
+    if(!item.textual_matches.length)lines.push('• No substantial wording overlap found in the other supplied pages.');
+    item.textual_matches.forEach(match=>lines.push('• '+match.source_url+' · overlap '+Math.round(match.word_overlap*100)+'% · '+match.excerpt));
+    lines.push(item.interpretation,'');
+  });
+  lines.push('SOURCE OVERLAP — DUPLICATE SIGNALS, NOT COPYING OR OWNERSHIP PROOF');
+  (data.source_overlap||[]).forEach(item=>{
+    lines.push('Status: '+item.status+' · Text overlap: '+Math.round(item.text_overlap*100)+'% · Same canonical URL: '+item.same_canonical_url);
+    lines.push('Source A: '+item.source_a+' · Source B: '+item.source_b);
+    lines.push(item.interpretation,'');
+  });
+  if(!(data.source_overlap||[]).length)lines.push('No same-canonical or high text-overlap pairs detected. This is not proof of independent sources.','');
+  lines.push('NUMERIC COMPARISON — POTENTIAL DIFFERENCES, NOT FACT CHECKING');
+  (data.numeric_comparison||[]).forEach(item=>{
+    lines.push('Status: '+item.status+' · Metric: '+(item.metric||'not established')+' · Unit: '+(item.unit||'not established')+' · Period: '+(item.reporting_period||item.year||'not established'));
+    lines.push('Source A: '+item.source_a.url+' · Value: '+item.source_a.value+' · '+item.source_a.sentence);
+    lines.push('Source B: '+item.source_b.url+' · Value: '+item.source_b.value+' · '+item.source_b.sentence);
+    lines.push(item.interpretation,'');
+  });
+  (data.limitations||[]).forEach(item=>lines.push('LIMITATION: '+item));
+  return lines.join('\n');
+}
+const compareButton=document.querySelector('#compare-sources');
+compareButton.addEventListener('click',async()=>{
+  const urls=['#compare-url-1','#compare-url-2','#compare-url-3'].map(id=>document.querySelector(id).value.trim()).filter(Boolean);
+  if(urls.length<2){report.textContent='Enter at least two source URLs.';result.hidden=false;return;}
+  compareButton.disabled=true;compareButton.textContent='Comparing…';result.hidden=false;report.textContent='Checking each source permission and retrieving the pages…';
+  try{
+    const res=await fetch('/api/compare-sources',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source_urls:urls})});
+    const body=await res.json();if(!res.ok)throw new Error(body.detail||'Source comparison failed');
+    report.textContent=formatComparison(body);
+  }catch(e){report.textContent='Error: '+e.message;}
+  finally{compareButton.disabled=false;compareButton.innerHTML='Compare sources <span>→</span>';}
+});
+const websiteButton=document.querySelector('#research-website');
+websiteButton.addEventListener('click',async()=>{const url=document.querySelector('#website-url').value.trim();if(!url)return;websiteButton.disabled=true;websiteButton.textContent='Researching…';result.hidden=false;report.textContent='Checking robots.txt and retrieving the public webpage…';try{const res=await fetch('/api/research-website',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});const body=await res.json();if(!res.ok)throw new Error(body.detail||'Website research failed');report.textContent=formatWebsiteReport(body);}catch(e){report.textContent='Error: '+e.message;}finally{websiteButton.disabled=false;websiteButton.innerHTML='Research webpage <span>→</span>';}});
+</script>
+</body></html>
