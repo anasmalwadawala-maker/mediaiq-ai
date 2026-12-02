@@ -165,6 +165,15 @@ def extract_page_research(html: str, source_url: str = "") -> dict:
     numeric_mentions = list(dict.fromkeys(
         re.findall(r"(?<!\w)(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%?(?!\w)", text)
     ))[:20]
+    numeric_contexts = []
+    for sentence in sentences:
+        mentions = list(dict.fromkeys(
+            re.findall(r"(?<!\\w)(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?%?(?!\\w)", sentence)
+        ))
+        if mentions:
+            numeric_contexts.append({"sentence": sentence[:500], "mentions": mentions})
+        if len(numeric_contexts) >= 20:
+            break
     attribution_signals = [
         {"signal": "author_attribution", "present": bool(parser.author), "value": parser.author,
          "meaning": "The page exposes an author label; identity and expertise are not verified."},
@@ -193,6 +202,7 @@ def extract_page_research(html: str, source_url: str = "") -> dict:
         "summary": " ".join(sentences[:3])[:1200],
         "claim_candidates": claim_candidates,
         "numeric_mentions": numeric_mentions,
+        "numeric_contexts": numeric_contexts,
         "limitations": [
             "This is page-content extraction, not independent fact verification.",
             "Dynamic content, images, embedded documents and login-only content may be missing.",
