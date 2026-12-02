@@ -72,6 +72,7 @@ def test_media_duration_probe_parses_duration(monkeypatch, tmp_path):
     assert app_module.probe_media_duration(tmp_path / "clip.mp3") == 123.5
     assert captured["timeout"] == 4
     assert "-show_entries" in captured["command"]
+    assert captured["command"][1:3] == ["-protocol_whitelist", "file"]
 
 
 def test_media_duration_probe_fails_closed_when_ffprobe_missing(monkeypatch, tmp_path):
