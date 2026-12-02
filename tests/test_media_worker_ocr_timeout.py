@@ -25,8 +25,9 @@ def install_fakes(monkeypatch, image):
             raise image
         return image
 
-    def fake_image_to_string(open_image, *, timeout):
+    def fake_image_to_string(open_image, *, lang, timeout):
         calls["image"] = open_image
+        calls["lang"] = lang
         calls["timeout"] = timeout
         return "  MEDIAIQ  "
 
@@ -39,16 +40,28 @@ def install_fakes(monkeypatch, image):
     return calls, tesseract_module
 
 
-def test_ocr_image_sets_tesseract_wall_clock_timeout(monkeypatch, tmp_path):
+def test_ocr_image_sets_tesseract_wall_clock_timeout_and_configured_languages(monkeypatch, tmp_path):
     image_path = tmp_path / "fixture.png"
     image_path.write_bytes(b"fixture")
     image = FakeImage()
+    monkeypatch.setenv("TESSERACT_LANGUAGES", "eng+hin+urd")
     calls, _ = install_fakes(monkeypatch, image)
 
     assert media_worker.ocr_image(image_path) == "MEDIAIQ"
     assert calls["path"] == image_path
     assert calls["image"] is image
+    assert calls["lang"] == "eng+hin+urd"
     assert calls["timeout"] == 20
+
+
+def test_ocr_image_defaults_to_english_when_language_models_not_configured(monkeypatch, tmp_path):
+    image_path = tmp_path / "fixture.png"
+    image_path.write_bytes(b"fixture")
+    monkeypatch.delenv("TESSERACT_LANGUAGES", raising=False)
+    calls, _ = install_fakes(monkeypatch, FakeImage())
+
+    assert media_worker.ocr_image(image_path) == "MEDIAIQ"
+    assert calls["lang"] == "eng"
 
 
 def test_ocr_image_rejects_oversized_image_before_tesseract(monkeypatch, tmp_path):
@@ -103,7 +116,8 @@ def test_ocr_image_propagates_tesseract_timeout(monkeypatch, tmp_path):
 
     timeout_error = FakeTesseractTimeoutError("Tesseract timed out")
 
-    def raise_timeout(_image, *, timeout):
+    def raise_timeout(_image, *, lang, timeout):
+        calls["lang"] = lang
         calls["timeout"] = timeout
         raise timeout_error
 
