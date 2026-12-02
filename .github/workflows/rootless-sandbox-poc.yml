@@ -10,6 +10,7 @@ on:
       - "media_worker.py"
       - "transcription_backend.py"
       - "tests/test_media_worker_ocr_timeout.py"
+      - "tests/test_media_worker_ocr_integration.py"
       - ".github/workflows/rootless-sandbox-poc.yml"
   pull_request:
     paths:
@@ -18,6 +19,7 @@ on:
       - "media_worker.py"
       - "transcription_backend.py"
       - "tests/test_media_worker_ocr_timeout.py"
+      - "tests/test_media_worker_ocr_integration.py"
       - ".github/workflows/rootless-sandbox-poc.yml"
 
 permissions:
