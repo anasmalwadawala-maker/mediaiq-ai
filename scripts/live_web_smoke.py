@@ -5,6 +5,11 @@ and, only if permitted, one HTML request. It never follows redirects or crawls l
 """
 import asyncio
 import json
+import sys
+from pathlib import Path
+
+# Make the repository root importable when this file is run as a script.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from website_fetch import fetch_public_html
 from website_research import extract_page_research
