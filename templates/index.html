@@ -23,6 +23,18 @@
 <button id="research-website">Research webpage <span>→</span></button>
 <p class="privacy">Only public HTML pages are supported. Login pages, paywalls, CAPTCHA, redirects and pages disallowed by robots.txt are not bypassed.</p>
 </section>
+<section class="panel">
+<h2>Compare public sources</h2>
+<p class="sub">Compare page wording across two or three different hostnames. Similar wording is not proof that a claim is true or independently confirmed.</p>
+<label for="compare-url-1">Source URL 1</label>
+<input id="compare-url-1" type="url" placeholder="https://source-one.example/article">
+<label for="compare-url-2">Source URL 2</label>
+<input id="compare-url-2" type="url" placeholder="https://source-two.example/article">
+<label for="compare-url-3">Source URL 3 (optional)</label>
+<input id="compare-url-3" type="url" placeholder="https://source-three.example/article">
+<button id="compare-sources">Compare sources <span>→</span></button>
+<p class="privacy">Only public HTML pages allowed by robots.txt are fetched. Different hostnames do not guarantee independent ownership or reporting.</p>
+</section>
 <section class="result" id="result" hidden><div class="result-head"><h2>Analysis report</h2><button class="copy" id="copy">Copy report</button></div><pre id="report"></pre></section>
 </main>
 <footer>MEDIAIQ AI <span>·</span> Experimental MVP — not a forensic or fact-verification tool.</footer>
@@ -50,6 +62,32 @@ function formatWebsiteReport(data){
   lines.push('Research type: '+(data.research_type||'Page extraction only'));
   return lines.join('\\n');
 }
+
+function formatComparison(data){
+  const lines=['SOURCE COMPARISON','Research type: '+data.research_type,''];
+  (data.sources||[]).forEach((source,i)=>{lines.push('SOURCE '+(i+1));lines.push(formatWebsiteReport(source));lines.push('');});
+  lines.push('TEXTUAL OVERLAP — NOT FACT VERIFICATION');
+  (data.comparison||[]).forEach(item=>{
+    lines.push('Claim from '+item.claim_source_url+': '+item.claim);
+    if(!item.textual_matches.length)lines.push('• No substantial wording overlap found in the other supplied pages.');
+    item.textual_matches.forEach(match=>lines.push('• '+match.source_url+' · overlap '+Math.round(match.word_overlap*100)+'% · '+match.excerpt));
+    lines.push(item.interpretation,'');
+  });
+  (data.limitations||[]).forEach(item=>lines.push('LIMITATION: '+item));
+  return lines.join('\\n');
+}
+const compareButton=document.querySelector('#compare-sources');
+compareButton.addEventListener('click',async()=>{
+  const urls=['#compare-url-1','#compare-url-2','#compare-url-3'].map(id=>document.querySelector(id).value.trim()).filter(Boolean);
+  if(urls.length<2){report.textContent='Enter at least two source URLs.';result.hidden=false;return;}
+  compareButton.disabled=true;compareButton.textContent='Comparing…';result.hidden=false;report.textContent='Checking each source permission and retrieving the pages…';
+  try{
+    const res=await fetch('/api/compare-sources',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source_urls:urls})});
+    const body=await res.json();if(!res.ok)throw new Error(body.detail||'Source comparison failed');
+    report.textContent=formatComparison(body);
+  }catch(e){report.textContent='Error: '+e.message;}
+  finally{compareButton.disabled=false;compareButton.innerHTML='Compare sources <span>→</span>';}
+});
 const websiteButton=document.querySelector('#research-website');
 websiteButton.addEventListener('click',async()=>{const url=document.querySelector('#website-url').value.trim();if(!url)return;websiteButton.disabled=true;websiteButton.textContent='Researching…';result.hidden=false;report.textContent='Checking robots.txt and retrieving the public webpage…';try{const res=await fetch('/api/research-website',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});const body=await res.json();if(!res.ok)throw new Error(body.detail||'Website research failed');report.textContent=formatWebsiteReport(body);}catch(e){report.textContent='Error: '+e.message;}finally{websiteButton.disabled=false;websiteButton.innerHTML='Research webpage <span>→</span>';}});
 </script>
