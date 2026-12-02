@@ -270,13 +270,14 @@ def compare_source_briefs(briefs: list[dict]) -> list[dict]:
 
 
 def detect_source_overlap(briefs: list[dict]) -> list[dict]:
-    """Flag exact canonical-URL or near-identical extracted text across pages.
+    """Flag same canonical URLs or paragraph-level near-duplicate text.
 
-    This detects observable overlap only; it cannot identify copying, ownership,
+    Overlap is a review signal only; it cannot identify copying, ownership,
     editorial independence, or which page is original.
     """
+    from urllib.parse import urlsplit, urlunsplit
+
     def normalize_url(value):
-        from urllib.parse import urldefrag, urlsplit, urlunsplit
         if not value:
             return ""
         parts = urlsplit(value.strip())
@@ -284,9 +285,8 @@ def detect_source_overlap(briefs: list[dict]) -> list[dict]:
             return value.strip().rstrip("/")
         return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), parts.path.rstrip("/") or "/", parts.query, ""))
 
-    def content_tokens(brief):
-        text = " ".join(brief.get("key_content", [])).lower()
-        return set(re.findall(r"[a-z0-9]{3,}", text))
+    def content_tokens(value):
+        return set(re.findall(r"[a-z0-9]{3,}", value.lower()))
 
     results = []
     for i, left in enumerate(briefs):
@@ -294,8 +294,15 @@ def detect_source_overlap(briefs: list[dict]) -> list[dict]:
             left_url = normalize_url(left.get("canonical_url") or left.get("source_url", ""))
             right_url = normalize_url(right.get("canonical_url") or right.get("source_url", ""))
             same_canonical = bool(left_url and left_url == right_url)
-            a, b = content_tokens(left), content_tokens(right)
-            overlap = len(a & b) / len(a | b) if a and b else 0.0
+            overlap = 0.0
+            for left_text in left.get("key_content", []):
+                a = content_tokens(left_text)
+                if not a:
+                    continue
+                for right_text in right.get("key_content", []):
+                    b = content_tokens(right_text)
+                    if b:
+                        overlap = max(overlap, len(a & b) / len(a | b))
             if same_canonical or overlap >= 0.9:
                 results.append({
                     "source_a": left.get("source_url", ""),
