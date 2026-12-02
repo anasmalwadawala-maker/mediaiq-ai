@@ -62,13 +62,12 @@ def _allow_website_request(client_ip: str, now: float | None = None) -> bool:
             return False
         bucket.append(now)
         return True
-def _validate_upload_content(suffix: str, content: bytes) -> None:
-    """Reject files whose basic container signature conflicts with the extension."""
+def _validate_upload_content(suffix: str, path: Path) -> None:
+    """Validate image structure or basic media signature from a temporary file."""
     if suffix in {".png", ".jpg", ".jpeg", ".webp"}:
         try:
             from PIL import Image
-            import io
-            with Image.open(io.BytesIO(content)) as image:
+            with Image.open(path) as image:
                 expected = {".jpg": "JPEG", ".jpeg": "JPEG"}.get(suffix, suffix[1:].upper())
                 if image.format != expected:
                     raise ValueError("The file content does not match its image extension.")
@@ -82,6 +81,8 @@ def _validate_upload_content(suffix: str, content: bytes) -> None:
             raise ValueError("The uploaded image is invalid or unsupported.") from exc
         return
 
+    with path.open("rb") as stream:
+        header = stream.read(16)
     signatures = {
         ".wav": lambda b: len(b) >= 12 and b[:4] == b"RIFF" and b[8:12] == b"WAVE",
         ".mp3": lambda b: b.startswith(b"ID3") or (len(b) >= 2 and b[0] == 0xFF and b[1] & 0xE0 == 0xE0),
@@ -89,11 +90,11 @@ def _validate_upload_content(suffix: str, content: bytes) -> None:
         ".mp4": lambda b: len(b) >= 8 and b[4:8] == b"ftyp",
         ".mov": lambda b: len(b) >= 8 and (b[4:8] == b"ftyp" or b[4:8] == b"moov"),
         ".ogg": lambda b: b.startswith(b"OggS"),
-        ".webm": lambda b: b.startswith(b"\x1a\x45\xdf\xa3"),
-        ".mkv": lambda b: b.startswith(b"\x1a\x45\xdf\xa3"),
+        ".webm": lambda b: b.startswith(b"\\x1a\\x45\\xdf\\xa3"),
+        ".mkv": lambda b: b.startswith(b"\\x1a\\x45\\xdf\\xa3"),
     }
     check = signatures.get(suffix)
-    if check is None or not check(content[:16]):
+    if check is None or not check(header):
         raise ValueError("The file content does not match its media extension.")
 
 
@@ -233,23 +234,31 @@ async def analyze(file: UploadFile = File(...)):
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in ALLOWED:
         raise HTTPException(status_code=415, detail="Unsupported file type.")
-    content = await file.read(MAX_BYTES + 1)
-    if len(content) > MAX_BYTES:
-        raise HTTPException(status_code=413, detail=f"File exceeds {MAX_BYTES // (1024 * 1024)} MB limit.")
-    if not content:
-        raise HTTPException(status_code=400, detail="The uploaded file is empty.")
-    try:
-        _validate_upload_content(suffix, content)
-    except ValueError as exc:
-        raise HTTPException(status_code=415, detail=str(exc)) from exc
-
     kind = ALLOWED[suffix]
     with TemporaryDirectory(prefix="mediaiq-") as temp:
         root = Path(temp)
         source = root / ("upload" + suffix)
-        source.write_bytes(content)
+        total_bytes = 0
+        try:
+            with source.open("wb") as destination:
+                while True:
+                    chunk = await file.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    total_bytes += len(chunk)
+                    if total_bytes > MAX_BYTES:
+                        raise HTTPException(status_code=413, detail=f"File exceeds {MAX_BYTES // (1024 * 1024)} MB limit.")
+                    destination.write(chunk)
+        finally:
+            await file.close()
+        if total_bytes == 0:
+            raise HTTPException(status_code=400, detail="The uploaded file is empty.")
+        try:
+            _validate_upload_content(suffix, source)
+        except ValueError as exc:
+            raise HTTPException(status_code=415, detail=str(exc)) from exc
         report = {"filename": Path(file.filename or "upload").name, "type": kind,
-                  "size_bytes": len(content), "ocr_text": "", "transcript": "",
+                  "size_bytes": total_bytes, "ocr_text": "", "transcript": "",
                   "video_frames_sampled": 0, "notes": []}
         if kind in {"audio", "video"}:
             try:
