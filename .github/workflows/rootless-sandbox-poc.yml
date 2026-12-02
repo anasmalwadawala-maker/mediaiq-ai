@@ -9,6 +9,7 @@ on:
       - "scripts/run_worker_sandbox.sh"
       - "media_worker.py"
       - "transcription_backend.py"
+      - "tests/test_media_worker_ocr_timeout.py"
       - ".github/workflows/rootless-sandbox-poc.yml"
   pull_request:
     paths:
@@ -16,6 +17,7 @@ on:
       - "scripts/run_worker_sandbox.sh"
       - "media_worker.py"
       - "transcription_backend.py"
+      - "tests/test_media_worker_ocr_timeout.py"
       - ".github/workflows/rootless-sandbox-poc.yml"
 
 permissions:
@@ -31,6 +33,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+
+      - name: Run OCR worker regression tests
+        run: |
+          python -m pip install "pytest>=8,<9" "Pillow>=10,<13" "pytesseract>=0.3.13,<0.4"
+          pytest -q tests/test_media_worker_ocr_timeout.py
 
       - name: Install rootless Podman prerequisites
         run: |
