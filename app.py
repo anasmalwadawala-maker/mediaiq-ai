@@ -57,6 +57,38 @@ def _allow_website_request(client_ip: str, now: float | None = None) -> bool:
             return False
         bucket.append(now)
         return True
+def _validate_upload_content(suffix: str, content: bytes) -> None:
+    """Reject files whose basic container signature conflicts with the extension."""
+    if suffix in {".png", ".jpg", ".jpeg", ".webp"}:
+        try:
+            from PIL import Image
+            import io
+            with Image.open(io.BytesIO(content)) as image:
+                expected = {".jpg": "JPEG", ".jpeg": "JPEG"}.get(suffix, suffix[1:].upper())
+                if image.format != expected:
+                    raise ValueError("The file content does not match its image extension.")
+                image.verify()
+        except ValueError:
+            raise
+        except Exception as exc:
+            raise ValueError("The uploaded image is invalid or unsupported.") from exc
+        return
+
+    signatures = {
+        ".wav": lambda b: len(b) >= 12 and b[:4] == b"RIFF" and b[8:12] == b"WAVE",
+        ".mp3": lambda b: b.startswith(b"ID3") or (len(b) >= 2 and b[0] == 0xFF and b[1] & 0xE0 == 0xE0),
+        ".m4a": lambda b: len(b) >= 8 and b[4:8] == b"ftyp",
+        ".mp4": lambda b: len(b) >= 8 and b[4:8] == b"ftyp",
+        ".mov": lambda b: len(b) >= 8 and (b[4:8] == b"ftyp" or b[4:8] == b"moov"),
+        ".ogg": lambda b: b.startswith(b"OggS"),
+        ".webm": lambda b: b.startswith(b"\x1a\x45\xdf\xa3"),
+        ".mkv": lambda b: b.startswith(b"\x1a\x45\xdf\xa3"),
+    }
+    check = signatures.get(suffix)
+    if check is None or not check(content[:16]):
+        raise ValueError("The file content does not match its media extension.")
+
+
 app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
 
 
@@ -180,6 +212,10 @@ async def analyze(file: UploadFile = File(...)):
         raise HTTPException(status_code=413, detail=f"File exceeds {MAX_BYTES // (1024 * 1024)} MB limit.")
     if not content:
         raise HTTPException(status_code=400, detail="The uploaded file is empty.")
+    try:
+        _validate_upload_content(suffix, content)
+    except ValueError as exc:
+        raise HTTPException(status_code=415, detail=str(exc)) from exc
 
     kind = ALLOWED[suffix]
     with TemporaryDirectory(prefix="mediaiq-") as temp:
