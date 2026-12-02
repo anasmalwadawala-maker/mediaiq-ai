@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from collections import defaultdict, deque
 from threading import Lock
 import time
+import math
 
 from website_fetch import fetch_public_html, validate_public_url
 from website_research import extract_page_research, compare_source_briefs, detect_source_overlap
@@ -20,6 +21,8 @@ APP_DIR = Path(__file__).parent
 MAX_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(100 * 1024 * 1024)))
 MAX_IMAGE_PIXELS = int(os.getenv("MAX_IMAGE_PIXELS", "40000000"))
 FFMPEG_TIMEOUT_SECONDS = int(os.getenv("FFMPEG_TIMEOUT_SECONDS", "120"))
+FFPROBE_TIMEOUT_SECONDS = int(os.getenv("FFPROBE_TIMEOUT_SECONDS", "10"))
+MAX_MEDIA_DURATION_SECONDS = int(os.getenv("MAX_MEDIA_DURATION_SECONDS", "900"))
 ALLOWED = {
     ".png": "image", ".jpg": "image", ".jpeg": "image", ".webp": "image",
     ".wav": "audio", ".mp3": "audio", ".m4a": "audio", ".ogg": "audio",
@@ -180,12 +183,30 @@ def image_ocr(path: Path) -> str:
         return f"OCR could not process this image: {type(exc).__name__}"
 
 
+
+def probe_media_duration(path: Path) -> float:
+    """Read media duration with a bounded ffprobe subprocess; fail closed."""
+    ffprobe = os.getenv("FFPROBE_PATH", "ffprobe")
+    try:
+        result = subprocess.run(
+            [ffprobe, "-v", "error", "-show_entries", "format=duration",
+             "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
+            check=True, timeout=FFPROBE_TIMEOUT_SECONDS, capture_output=True, text=True,
+        )
+        duration = float(result.stdout.strip())
+        if not math.isfinite(duration) or duration <= 0:
+            raise ValueError("Media duration could not be determined.")
+        return duration
+    except (FileNotFoundError, subprocess.SubprocessError, ValueError) as exc:
+        raise RuntimeError("Media duration check unavailable; install FFmpeg/ffprobe and retry.") from exc
+
+
 def transcribe(path: Path) -> str:
     try:
         from faster_whisper import WhisperModel
         model_name = os.getenv("WHISPER_MODEL", "base")
-        model = WhisperModel(model_name, device="cpu", compute_type="int8")
-        segments, _ = model.transcribe(str(path), vad_filter=True)
+        model = WhisperModel(model_name, device="cpu", compute_type="int8", cpu_threads=2, num_workers=1)
+        segments, _ = model.transcribe(str(path), vad_filter=True, beam_size=1, condition_on_previous_text=False)
         return " ".join(segment.text.strip() for segment in segments).strip()
     except ImportError:
         return "Transcription unavailable: install faster-whisper and FFmpeg."
@@ -230,6 +251,14 @@ async def analyze(file: UploadFile = File(...)):
         report = {"filename": Path(file.filename or "upload").name, "type": kind,
                   "size_bytes": len(content), "ocr_text": "", "transcript": "",
                   "video_frames_sampled": 0, "notes": []}
+        if kind in {"audio", "video"}:
+            try:
+                duration = probe_media_duration(source)
+            except RuntimeError as exc:
+                raise HTTPException(status_code=503, detail=str(exc)) from exc
+            if duration > MAX_MEDIA_DURATION_SECONDS:
+                raise HTTPException(status_code=413, detail=f"Media exceeds the {MAX_MEDIA_DURATION_SECONDS // 60}-minute duration limit.")
+            report["duration_seconds"] = round(duration, 2)
         if kind == "image":
             report["ocr_text"] = image_ocr(source)
         elif kind == "audio":
