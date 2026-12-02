@@ -26,7 +26,7 @@ class WhisperModel:
 def invoke_worker(kind, source, output_dir, extra_path=None):
     env = {"PATH": os.environ.get("PATH", os.defpath), "LANG": "C.UTF-8",
            "WORKER_MEMORY_BYTES": str(6 * 1024**3), "WORKER_CPU_SECONDS": "30",
-           "WORKER_FILE_BYTES": str(64 * 1024**2)}
+           "WORKER_FILE_BYTES": str(64 * 1024**2), "MEDIAIQ_WORKER_TEST_DEBUG": "1"}
     if extra_path: env["PYTHONPATH"] = str(extra_path)
     result = subprocess.run([sys.executable, str(WORKER), "--kind", kind,
         "--source", str(source), "--output-dir", str(output_dir)],
