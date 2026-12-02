@@ -53,3 +53,46 @@ def test_same_source_is_not_compared_against_itself():
         brief("https://a.example", "The report recorded revenue of 150 million USD in 2025."),
     ])
     assert result == []
+
+
+
+def test_indian_grouping_and_rupee_symbol_are_parsed():
+    result = compare_numeric_evidence([
+        brief("https://a.example", "The revenue was ₹1,20,000 in 2025."),
+        brief("https://b.example", "The revenue was ₹1,50,000 in 2025."),
+    ])
+    assert result[0]["status"] == "potential_numeric_discrepancy"
+    assert result[0]["unit"] == "inr"
+
+
+def test_lakh_scale_and_currency_are_kept_in_unit():
+    result = compare_numeric_evidence([
+        brief("https://a.example", "The revenue was 1.2 lakh rupees in 2025."),
+        brief("https://b.example", "The revenue was 1.5 lakh rupees in 2025."),
+    ])
+    assert result[0]["status"] == "potential_numeric_discrepancy"
+    assert result[0]["unit"] == "lakh rupees"
+
+
+def test_multiple_figures_in_sentence_are_extracted():
+    result = compare_numeric_evidence([
+        brief("https://a.example", "Revenue was 120 million USD and 130 million USD in 2025."),
+        brief("https://b.example", "Revenue was 120 million USD and 140 million USD in 2025."),
+    ])
+    assert len(result) == 4
+
+
+def test_multiple_metrics_in_one_sentence_are_marked_ambiguous():
+    result = compare_numeric_evidence([
+        brief("https://a.example", "Revenue was 120 million USD and profit was 30 million USD in 2025."),
+        brief("https://b.example", "Revenue was 150 million USD and profit was 40 million USD in 2025."),
+    ])
+    assert all(item["status"] == "not_directly_comparable" for item in result)
+
+
+def test_currency_symbol_differences_are_not_comparable():
+    result = compare_numeric_evidence([
+        brief("https://a.example", "Revenue was $120 million in 2025."),
+        brief("https://b.example", "Revenue was ₹120 million in 2025."),
+    ])
+    assert result[0]["status"] == "not_directly_comparable"
