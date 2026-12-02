@@ -57,53 +57,64 @@ Path("/tmp/allowed.txt").write_text("ok")
 if podman run "${common[@]}" "$image" -c '
 from pathlib import Path
 Path("/input/media").write_bytes(b"tampered")
-'; then
+' >"$work/input-write.log" 2>&1; then
   echo "FAIL: input bind unexpectedly allowed writes" >&2
   exit 1
 fi
+grep -Eq 'Read-only file system|Permission denied' "$work/input-write.log" || {
+  cat "$work/input-write.log" >&2
+  echo "FAIL: input write did not fail for a filesystem permission reason" >&2
+  exit 1
+}
 
 # Negative control: container root filesystem must reject writes.
 if podman run "${common[@]}" "$image" -c '
 from pathlib import Path
 Path("/opt/mediaiq/escape-probe").write_text("no")
-'; then
+' >"$work/rootfs-write.log" 2>&1; then
   echo "FAIL: root filesystem unexpectedly allowed writes" >&2
   exit 1
 fi
+grep -Eq 'Read-only file system|Permission denied' "$work/rootfs-write.log" || {
+  cat "$work/rootfs-write.log" >&2
+  echo "FAIL: rootfs write did not fail for a filesystem permission reason" >&2
+  exit 1
+}
 
 # Negative control: an unmounted host file must not be visible in the container.
-if podman run "${common[@]}" -e HOST_SECRET_PATH="$secret" "$image" -c '
+podman run "${common[@]}" -e HOST_SECRET_PATH="$secret" "$image" -c '
 import os
 from pathlib import Path
 path = Path(os.environ["HOST_SECRET_PATH"])
 if path.exists():
     raise SystemExit("unmounted host secret is visible")
-'; then
-  echo "PASS: host secret path is not visible"
-else
-  echo "FAIL: host secret visibility check errored" >&2
+print("PASS: unmounted host secret path is not visible")
+' >"$work/host-path.log" 2>&1
+grep -q 'PASS: unmounted host secret path is not visible' "$work/host-path.log" || {
+  cat "$work/host-path.log" >&2
+  echo "FAIL: host path isolation check failed" >&2
   exit 1
-fi
+}
 
 # Negative control: network namespace should have no external route.
-if podman run "${common[@]}" "$image" -c '
+podman run "${common[@]}" "$image" -c '
 import socket
 sock = socket.socket()
 sock.settimeout(2)
 try:
     sock.connect(("1.1.1.1", 443))
 except OSError:
-    raise SystemExit(0)
+    print("PASS: outbound network connection blocked")
 else:
     raise SystemExit("outbound network unexpectedly reachable")
 finally:
     sock.close()
-'; then
-  echo "PASS: outbound network connection blocked"
-else
-  echo "FAIL: network isolation check errored" >&2
+' >"$work/network.log" 2>&1
+grep -q 'PASS: outbound network connection blocked' "$work/network.log" || {
+  cat "$work/network.log" >&2
+  echo "FAIL: network isolation check failed" >&2
   exit 1
-fi
+}
 
 # Restore host-user ownership to inspect the disposable output after the container exits.
 podman unshare chown 0:0 "$output"
