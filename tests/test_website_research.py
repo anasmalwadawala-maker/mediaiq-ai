@@ -194,3 +194,23 @@ def test_numeric_mentions_include_the_sentence_context_not_a_truth_judgment():
     assert "42" in result["numeric_mentions"]
     assert any("revenue of 1,250 units" in item["sentence"] for item in result["numeric_contexts"])
     assert any("42 participating businesses" in item["sentence"] for item in result["numeric_contexts"])
+
+
+
+def test_extracts_reporting_periods_without_treating_them_as_verified_dates():
+    html = """<p>The FY 2024-25 report covers revenue for Q1 2025.
+    A separate update was published in December 2025.</p>"""
+    result = extract_page_research(html, "https://example.com/report")
+    assert "FY 2024-25" in result["reporting_periods"]
+    assert "Q1 2025" in result["reporting_periods"]
+    assert "December 2025" in result["reporting_periods"]
+    assert result["evidence_context"]["note"].startswith("These are visible page metadata signals only")
+
+
+def test_evidence_context_lists_present_and_missing_signals_without_score():
+    html = """<head><meta name="author" content="A Reporter"></head>
+    <body><p>This paragraph has enough words to be included in the page extraction.</p></body>"""
+    result = extract_page_research(html, "https://example.com/article")
+    assert "author_attribution" in result["evidence_context"]["available_signals"]
+    assert "publisher_identity" in result["evidence_context"]["missing_signals"]
+    assert "reliability_score" not in result
