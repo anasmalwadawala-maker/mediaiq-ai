@@ -29,7 +29,7 @@ podman build -f sandbox/Dockerfile -t mediaiq-worker:poc .
 Create a local PNG with readable text, then run:
 
 ```bash
-MEDIAIQ_CONTAINER_RUNTIME=docker scripts/run_worker_sandbox.sh image ./sample.png ./sandbox-output
+MEDIAIQ_CONTAINER_RUNTIME=docker bash scripts/run_worker_sandbox.sh image ./sample.png ./sandbox-output
 ```
 
 For Podman, set `MEDIAIQ_CONTAINER_RUNTIME=podman`.
