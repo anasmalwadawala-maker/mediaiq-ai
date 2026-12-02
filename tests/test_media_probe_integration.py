@@ -16,7 +16,7 @@ def _write_tiny_wav(path: Path) -> None:
         audio.setnchannels(1)
         audio.setsampwidth(2)
         audio.setframerate(8000)
-        audio.writeframes(b"\\x00\\x00" * 2000)
+        audio.writeframes(b"\x00\x00" * 2000)
 
 
 @pytest.mark.skipif(shutil.which("ffprobe") is None, reason="ffprobe is not installed")
