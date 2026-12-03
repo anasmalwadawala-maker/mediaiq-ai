@@ -107,6 +107,23 @@ def test_media_duration_probe_rejects_non_finite_duration(monkeypatch, tmp_path)
 
 
 
+def test_declared_oversized_request_body_is_rejected_before_multipart_parsing(monkeypatch):
+    import app as app_module
+    from io import BytesIO
+    from PIL import Image
+
+    image_buffer = BytesIO()
+    Image.new("RGB", (2, 2), "white").save(image_buffer, format="PNG")
+    monkeypatch.setattr(app_module, "MAX_REQUEST_BODY_BYTES", 100)
+
+    response = client.post(
+        "/api/analyze",
+        files={"file": ("tiny.png", image_buffer.getvalue(), "image/png")},
+    )
+    assert response.status_code == 413
+    assert "request-body limit" in response.json()["detail"]
+
+
 def test_upload_streams_in_chunks_and_enforces_size_limit(monkeypatch):
     import app as app_module
     from io import BytesIO
