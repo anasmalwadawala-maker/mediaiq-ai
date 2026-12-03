@@ -18,11 +18,13 @@ from asr_benchmark import compare_models
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 APP_DIR = Path(__file__).parent
 MAX_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(100 * 1024 * 1024)))
+# Includes multipart boundaries/headers in addition to the configured file limit.
+MAX_REQUEST_BODY_BYTES = int(os.getenv("MAX_REQUEST_BODY_BYTES", str(MAX_BYTES + 1024 * 1024)))
 MAX_IMAGE_PIXELS = int(os.getenv("MAX_IMAGE_PIXELS", "40000000"))
 FFMPEG_TIMEOUT_SECONDS = int(os.getenv("FFMPEG_TIMEOUT_SECONDS", "120"))
 FFPROBE_TIMEOUT_SECONDS = int(os.getenv("FFPROBE_TIMEOUT_SECONDS", "10"))
@@ -35,6 +37,31 @@ ALLOWED = {
     ".mp4": "video", ".mov": "video", ".webm": "video", ".mkv": "video",
 }
 app = FastAPI(title="MEDIAIQ AI", version="0.1.0")
+
+
+@app.middleware("http")
+async def enforce_declared_media_request_size(request: Request, call_next):
+    """Reject oversized declared multipart bodies before FastAPI parses uploads.
+
+    Content-Length checks are defense in depth only. Chunked/unknown-length
+    bodies must also be capped by the ASGI server or reverse proxy.
+    """
+    if request.method == "POST" and request.url.path == "/api/analyze":
+        declared_length = request.headers.get("content-length")
+        if declared_length is not None:
+            try:
+                body_length = int(declared_length)
+            except ValueError:
+                return JSONResponse(
+                    status_code=400,
+                    content={"detail": "Invalid Content-Length header."},
+                )
+            if body_length < 0 or body_length > MAX_REQUEST_BODY_BYTES:
+                return JSONResponse(
+                    status_code=413,
+                    content={"detail": "Upload request exceeds the configured request-body limit."},
+                )
+    return await call_next(request)
 
 # Process-local guardrail: production deployments need a shared/edge rate limiter.
 _WEBSITE_RATE_WINDOW_SECONDS = 60
