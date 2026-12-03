@@ -41,7 +41,44 @@
 <script>
 const input=document.querySelector('#media'), selected=document.querySelector('#selected'), button=document.querySelector('#analyse'), result=document.querySelector('#result'), report=document.querySelector('#report');
 input.addEventListener('change',()=>{const f=input.files[0];selected.textContent=f?f.name+' · '+(f.size/1048576).toFixed(2)+' MB':'No file selected';button.disabled=!f;});
-button.addEventListener('click',async()=>{const f=input.files[0];if(!f)return;button.disabled=true;button.textContent='Analysing…';result.hidden=false;report.textContent='Processing on the server. Large audio/video files may take time.';try{const data=new FormData();data.append('file',f);const res=await fetch('/api/analyze',{method:'POST',body:data});const body=await res.json();if(!res.ok)throw new Error(body.detail||'Analysis failed');report.textContent=JSON.stringify(body,null,2);}catch(e){report.textContent='Error: '+e.message;}finally{button.disabled=false;button.innerHTML='Analyse media <span>→</span>'; }});
+function formatMediaReport(data){
+  const lines=['MEDIA ANALYSIS REPORT','File: '+(data.filename||'Uploaded media'),'Media type: '+(data.type||'unknown')];
+  if(Number.isFinite(data.duration_seconds)) lines.push('Duration: '+data.duration_seconds+' seconds');
+  lines.push('');
+  if(data.transcript || data.transcript_language || data.transcript_roman){
+    const languageNames={ur:'Urdu',hi:'Hindi',en:'English',gu:'Gujarati',ar:'Arabic',es:'Spanish',fr:'French',de:'German',pt:'Portuguese',ru:'Russian',ja:'Japanese',zh:'Chinese'};
+    const code=typeof data.transcript_language==='string'?data.transcript_language.toLowerCase():'';
+    lines.push('SPEECH TRANSCRIPTION');
+    lines.push('Detected language: '+(languageNames[code]|| (code?code.toUpperCase():'Not available')));
+    lines.push('Language code: '+(code||'Not returned'));
+    lines.push('');
+    lines.push('ORIGINAL TRANSCRIPT');
+    lines.push(data.transcript||'No speech transcript returned.');
+    lines.push('');
+    if(data.transcript_roman){
+      lines.push('ROMANIZED TRANSCRIPT');
+      lines.push(data.transcript_roman);
+      lines.push('');
+    }else if(code==='hi'||code==='ur'){
+      lines.push('ROMANIZED TRANSCRIPT');
+      lines.push('Not available for this result. The original transcript is preserved.');
+      lines.push('');
+    }
+  }
+  if(data.ocr_text){
+    lines.push('EXTRACTED TEXT (OCR)');
+    lines.push(data.ocr_text);
+    lines.push('');
+  }
+  if(Number.isFinite(data.video_frames_sampled)) lines.push('Video frames sampled: '+data.video_frames_sampled);
+  if(data.notes&&data.notes.length){
+    lines.push('NOTES AND LIMITATIONS');
+    data.notes.forEach(note=>lines.push('• '+note));
+  }
+  if(!data.transcript&&!data.ocr_text) lines.push('No text was extracted from this file.');
+  return lines.join('\\n');
+}
+button.addEventListener('click',async()=>{const f=input.files[0];if(!f)return;button.disabled=true;button.textContent='Analysing…';result.hidden=false;report.textContent='Processing on the server. Large audio/video files may take time.';try{const data=new FormData();data.append('file',f);const res=await fetch('/api/analyze',{method:'POST',body:data});const body=await res.json();if(!res.ok)throw new Error(body.detail||'Analysis failed');report.textContent=formatMediaReport(body);}catch(e){report.textContent='Error: '+e.message;}finally{button.disabled=false;button.innerHTML='Analyse media <span>→</span>'; }});
 document.querySelector('#copy').addEventListener('click',()=>navigator.clipboard.writeText(report.textContent));
 function formatWebsiteReport(data){
   const lines=[];
