@@ -167,7 +167,7 @@ const compareButton=document.querySelector('#compare-sources');
 compareButton.addEventListener('click',async()=>{
   const urls=['#compare-url-1','#compare-url-2','#compare-url-3'].map(id=>document.querySelector(id).value.trim()).filter(Boolean);
   if(urls.length<2){report.textContent='Enter at least two source URLs.';result.hidden=false;return;}
-  compareButton.disabled=true;compareButton.textContent='Comparing…';result.hidden=false;report.textContent='Checking each source permission and retrieving the pages…';
+  document.querySelector('#transcript-cards').hidden=true;compareButton.disabled=true;compareButton.textContent='Comparing…';result.hidden=false;report.textContent='Checking each source permission and retrieving the pages…';
   try{
     const res=await fetch('/api/compare-sources',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source_urls:urls})});
     const body=await res.json();if(!res.ok)throw new Error(body.detail||'Source comparison failed');
@@ -176,6 +176,6 @@ compareButton.addEventListener('click',async()=>{
   finally{compareButton.disabled=false;compareButton.innerHTML='Compare sources <span>→</span>';}
 });
 const websiteButton=document.querySelector('#research-website');
-websiteButton.addEventListener('click',async()=>{const url=document.querySelector('#website-url').value.trim();if(!url)return;websiteButton.disabled=true;websiteButton.textContent='Researching…';result.hidden=false;report.textContent='Checking robots.txt and retrieving the public webpage…';try{const res=await fetch('/api/research-website',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});const body=await res.json();if(!res.ok)throw new Error(body.detail||'Website research failed');report.textContent=formatWebsiteReport(body);}catch(e){report.textContent='Error: '+e.message;}finally{websiteButton.disabled=false;websiteButton.innerHTML='Research webpage <span>→</span>';}});
+websiteButton.addEventListener('click',async()=>{const url=document.querySelector('#website-url').value.trim();if(!url)return;document.querySelector('#transcript-cards').hidden=true;websiteButton.disabled=true;websiteButton.textContent='Researching…';result.hidden=false;report.textContent='Checking robots.txt and retrieving the public webpage…';try{const res=await fetch('/api/research-website',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});const body=await res.json();if(!res.ok)throw new Error(body.detail||'Website research failed');report.textContent=formatWebsiteReport(body);}catch(e){report.textContent='Error: '+e.message;}finally{websiteButton.disabled=false;websiteButton.innerHTML='Research webpage <span>→</span>';}});
 </script>
 </body></html>
