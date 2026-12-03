@@ -14,6 +14,7 @@ import math
 from website_fetch import fetch_public_html, validate_public_url
 from website_research import extract_page_research, compare_source_briefs, detect_source_overlap
 from numeric_evidence import compare_numeric_evidence
+from asr_benchmark import compare_models
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
@@ -48,6 +49,11 @@ class WebsiteResearchRequest(BaseModel):
 
 class SourceComparisonRequest(BaseModel):
     source_urls: list[str] = Field(min_length=2, max_length=3)
+
+
+class ASRBenchmarkRequest(BaseModel):
+    reference: str = Field(min_length=1, max_length=50000)
+    hypotheses: dict[str, str] = Field(min_length=1, max_length=5)
 
 
 def _allow_website_request(client_ip: str, now: float | None = None) -> bool:
@@ -176,6 +182,26 @@ async def compare_sources(payload: SourceComparisonRequest, request: Request):
             "Check original documents, dates, methods and primary evidence before relying on a claim.",
         ],
     }
+
+
+@app.post("/api/benchmark/transcriptions")
+async def benchmark_transcriptions(payload: ASRBenchmarkRequest):
+    """Compare user-supplied transcript text in memory; no audio or text is stored."""
+    if len(payload.reference) > 50000:
+        raise HTTPException(status_code=413, detail="Reference transcript exceeds 50,000 characters.")
+    if not 1 <= len(payload.hypotheses) <= 5:
+        raise HTTPException(status_code=422, detail="Provide between one and five model transcripts.")
+    if any(not name.strip() or len(name) > 60 for name in payload.hypotheses):
+        raise HTTPException(status_code=422, detail="Model names must contain 1–60 characters.")
+    if any(not isinstance(value, str) or len(value) > 50000 for value in payload.hypotheses.values()):
+        raise HTTPException(status_code=413, detail="Each model transcript must be at most 50,000 characters.")
+    try:
+        result = compare_models(payload.reference, payload.hypotheses)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    result["research_type"] = "user-provided transcript comparison; no audio inference"
+    result["privacy"] = "Text is processed in memory for this request and is not saved by this endpoint."
+    return result
 
 
 def probe_media_duration(path: Path) -> float:
