@@ -266,51 +266,80 @@ def run_isolated_media_worker(kind: str, source: Path, output_dir: Path) -> dict
 async def analyze(file: UploadFile = File(...)):
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in ALLOWED:
+        await file.close()
         raise HTTPException(status_code=415, detail="Unsupported file type.")
     kind = ALLOWED[suffix]
-    with TemporaryDirectory(prefix="mediaiq-") as temp:
-        root = Path(temp)
-        source = root / ("upload" + suffix)
-        total_bytes = 0
-        try:
-            with source.open("wb") as destination:
-                while True:
-                    chunk = await file.read(1024 * 1024)
-                    if not chunk:
-                        break
-                    total_bytes += len(chunk)
-                    if total_bytes > MAX_BYTES:
-                        raise HTTPException(status_code=413, detail=f"File exceeds {MAX_BYTES // (1024 * 1024)} MB limit.")
-                    destination.write(chunk)
-        finally:
-            await file.close()
-        if total_bytes == 0:
-            raise HTTPException(status_code=400, detail="The uploaded file is empty.")
-        try:
-            _validate_upload_content(suffix, source)
-        except ValueError as exc:
-            raise HTTPException(status_code=415, detail=str(exc)) from exc
-        if not _analysis_semaphore.acquire(blocking=False):
-            raise HTTPException(status_code=503, detail="Media analysis is busy. Please retry shortly.", headers={"Retry-After": "15"})
-        try:
-            report = {"filename": Path(file.filename or "upload").name, "type": kind,
-                      "size_bytes": total_bytes, "ocr_text": "", "transcript": "",
-                      "video_frames_sampled": 0, "notes": []}    
+
+    # Reserve analysis capacity before copying the parsed upload into our own
+    # temporary workspace. This avoids extra disk I/O for requests rejected as busy.
+    if not _analysis_semaphore.acquire(blocking=False):
+        await file.close()
+        raise HTTPException(
+            status_code=503,
+            detail="Media analysis is busy. Please retry shortly.",
+            headers={"Retry-After": "15"},
+        )
+
+    try:
+        with TemporaryDirectory(prefix="mediaiq-") as temp:
+            root = Path(temp)
+            source = root / ("upload" + suffix)
+            total_bytes = 0
+            try:
+                with source.open("wb") as destination:
+                    while True:
+                        chunk = await file.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        total_bytes += len(chunk)
+                        if total_bytes > MAX_BYTES:
+                            raise HTTPException(
+                                status_code=413,
+                                detail=f"File exceeds {MAX_BYTES // (1024 * 1024)} MB limit.",
+                            )
+                        destination.write(chunk)
+            finally:
+                await file.close()
+
+            if total_bytes == 0:
+                raise HTTPException(status_code=400, detail="The uploaded file is empty.")
+            try:
+                _validate_upload_content(suffix, source)
+            except ValueError as exc:
+                raise HTTPException(status_code=415, detail=str(exc)) from exc
+
+            report = {
+                "filename": Path(file.filename or "upload").name,
+                "type": kind,
+                "size_bytes": total_bytes,
+                "ocr_text": "",
+                "transcript": "",
+                "video_frames_sampled": 0,
+                "notes": [],
+            }
             if kind in {"audio", "video"}:
                 try:
                     duration = probe_media_duration(source)
                 except RuntimeError as exc:
                     raise HTTPException(status_code=503, detail=str(exc)) from exc
                 if duration > MAX_MEDIA_DURATION_SECONDS:
-                    raise HTTPException(status_code=413, detail=f"Media exceeds the {MAX_MEDIA_DURATION_SECONDS // 60}-minute duration limit.")
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"Media exceeds the {MAX_MEDIA_DURATION_SECONDS // 60}-minute duration limit.",
+                    )
                 report["duration_seconds"] = round(duration, 2)
+
             try:
                 worker_result = run_isolated_media_worker(kind, source, root)
             except RuntimeError as exc:
-                raise HTTPException(status_code=503, detail="Media processing is temporarily unavailable. Please retry.") from exc
+                raise HTTPException(
+                    status_code=503,
+                    detail="Media processing is temporarily unavailable. Please retry.",
+                ) from exc
             report.update(worker_result)
-            report["notes"].append("Processing is local to this server. Temporary upload files are deleted after the request.")
+            report["notes"].append(
+                "Processing is local to this server. Temporary upload files are deleted after the request."
+            )
             return report
-    
-        finally:
-            _analysis_semaphore.release()
+    finally:
+        _analysis_semaphore.release()
