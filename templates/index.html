@@ -35,6 +35,34 @@
 <button id="compare-sources">Compare sources <span>→</span></button>
 <p class="privacy">Only public HTML pages allowed by robots.txt are fetched. Different hostnames do not guarantee independent ownership or reporting.</p>
 </section>
+
+<section class="panel benchmark-panel">
+<h2>Compare transcription models</h2>
+<p class="sub">Paste one verified reference transcript and the outputs from different speech models. All transcripts must use the same writing system for a fair WER comparison.</p>
+<label for="benchmark-reference">Reference transcript</label>
+<textarea id="benchmark-reference" rows="4" maxlength="50000" placeholder="Paste the correct words spoken in the audio"></textarea>
+<div class="benchmark-model">
+<label for="benchmark-name-1">Model 1 name</label>
+<input id="benchmark-name-1" maxlength="60" value="Whisper Base">
+<label for="benchmark-text-1">Model 1 transcript</label>
+<textarea id="benchmark-text-1" rows="3" maxlength="50000" placeholder="Paste model 1 output"></textarea>
+</div>
+<div class="benchmark-model">
+<label for="benchmark-name-2">Model 2 name</label>
+<input id="benchmark-name-2" maxlength="60" value="Whisper Large-v3 Turbo">
+<label for="benchmark-text-2">Model 2 transcript</label>
+<textarea id="benchmark-text-2" rows="3" maxlength="50000" placeholder="Paste model 2 output"></textarea>
+</div>
+<div class="benchmark-model">
+<label for="benchmark-name-3">Model 3 name</label>
+<input id="benchmark-name-3" maxlength="60" value="Voicely">
+<label for="benchmark-text-3">Model 3 transcript</label>
+<textarea id="benchmark-text-3" rows="3" maxlength="50000" placeholder="Paste model 3 output (optional)"></textarea>
+</div>
+<button id="run-benchmark">Calculate WER <span>→</span></button>
+<p class="privacy">Text is processed in memory for this request and is not saved by this endpoint. Use a reference checked by a fluent speaker. WER compares words, not meaning or transliteration quality.</p>
+</section>
+
 <section class="result" id="result" aria-live="polite" aria-atomic="true" hidden><div class="result-head"><h2>Analysis report</h2><button class="copy" id="copy">Copy report</button></div><div id="transcript-cards" class="transcript-cards" hidden></div>
 <pre id="report"></pre></section>
 </main>
@@ -175,6 +203,46 @@ compareButton.addEventListener('click',async()=>{
   }catch(e){report.textContent='Error: '+e.message;}
   finally{compareButton.disabled=false;compareButton.innerHTML='Compare sources <span>→</span>';}
 });
+
+const benchmarkButton=document.querySelector('#run-benchmark');
+benchmarkButton.addEventListener('click',async()=>{
+  const reference=document.querySelector('#benchmark-reference').value.trim();
+  const hypotheses={};
+  for(let i=1;i<=3;i++){
+    const name=document.querySelector('#benchmark-name-'+i).value.trim();
+    const transcript=document.querySelector('#benchmark-text-'+i).value.trim();
+    if(transcript)hypotheses[name||('Model '+i)]=transcript;
+  }
+  if(!reference||!Object.keys(hypotheses).length){
+    result.hidden=false;report.textContent='Enter a reference transcript and at least one model transcript.';return;
+  }
+  if(new Set(Object.keys(hypotheses).map(x=>x.toLowerCase())).size!==Object.keys(hypotheses).length){
+    result.hidden=false;report.textContent='Give each model a different name.';return;
+  }
+  document.querySelector('#transcript-cards').hidden=true;
+  benchmarkButton.disabled=true;benchmarkButton.textContent='Calculating…';
+  result.hidden=false;report.textContent='Calculating word error rates…';
+  try{
+    const res=await fetch('/api/benchmark/transcriptions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reference,hypotheses})});
+    const body=await res.json();if(!res.ok)throw new Error(body.detail||'Benchmark failed');
+    const lines=['TRANSCRIPTION MODEL COMPARISON','Metric: Word Error Rate (WER)','Normalization: '+body.normalization,''];
+    (body.models||[]).forEach((item,index)=>{
+      lines.push((index+1)+'. '+item.model);
+      lines.push('WER: '+item.wer_percent+'%');
+      lines.push('Word errors: '+item.word_errors+' / '+item.reference_words+' reference words');
+      lines.push('Substitutions: '+item.substitutions+' · Deletions: '+item.deletions+' · Insertions: '+item.insertions);
+      lines.push('');
+    });
+    lines.push('Best on this sample: '+body.best_model_on_this_sample,'');
+    lines.push('LIMITATIONS');
+    (body.limitations||[]).forEach(item=>lines.push('• '+item));
+    lines.push(body.privacy||'');
+    lines.push('Research type: '+body.research_type);
+    report.textContent=lines.join('\\n');
+  }catch(e){report.textContent='Error: '+e.message;}
+  finally{benchmarkButton.disabled=false;benchmarkButton.innerHTML='Calculate WER <span>→</span>';}
+});
+
 const websiteButton=document.querySelector('#research-website');
 websiteButton.addEventListener('click',async()=>{const url=document.querySelector('#website-url').value.trim();if(!url)return;document.querySelector('#transcript-cards').hidden=true;websiteButton.disabled=true;websiteButton.textContent='Researching…';result.hidden=false;report.textContent='Checking robots.txt and retrieving the public webpage…';try{const res=await fetch('/api/research-website',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});const body=await res.json();if(!res.ok)throw new Error(body.detail||'Website research failed');report.textContent=formatWebsiteReport(body);}catch(e){report.textContent='Error: '+e.message;}finally{websiteButton.disabled=false;websiteButton.innerHTML='Research webpage <span>→</span>';}});
 </script>
