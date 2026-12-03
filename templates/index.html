@@ -76,7 +76,7 @@ function formatMediaReport(data){
     data.notes.forEach(note=>lines.push('• '+note));
   }
   if(!data.transcript&&!data.ocr_text) lines.push('No text was extracted from this file.');
-  return lines.join('\\n');
+  return lines.join('\n');
 }
 button.addEventListener('click',async()=>{const f=input.files[0];if(!f)return;button.disabled=true;button.textContent='Analysing…';result.hidden=false;report.textContent='Processing on the server. Large audio/video files may take time.';try{const data=new FormData();data.append('file',f);const res=await fetch('/api/analyze',{method:'POST',body:data});const body=await res.json();if(!res.ok)throw new Error(body.detail||'Analysis failed');report.textContent=formatMediaReport(body);}catch(e){report.textContent='Error: '+e.message;}finally{button.disabled=false;button.innerHTML='Analyse media <span>→</span>'; }});
 document.querySelector('#copy').addEventListener('click',()=>navigator.clipboard.writeText(report.textContent));
