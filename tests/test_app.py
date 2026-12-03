@@ -137,12 +137,17 @@ def test_upload_streams_valid_image_without_full_read(monkeypatch):
         app_module._validate_upload_content(".png", app_module.Path(temporary.name))
 
 
-def test_analysis_returns_busy_when_concurrency_limit_reached():
+def test_analysis_returns_busy_before_staging_upload_when_concurrency_limit_reached(monkeypatch):
     import app as app_module
     from io import BytesIO
     from PIL import Image
     image_buffer = BytesIO()
     Image.new("RGB", (2, 2), "white").save(image_buffer, format="PNG")
+    monkeypatch.setattr(
+        app_module,
+        "_validate_upload_content",
+        lambda *args: (_ for _ in ()).throw(AssertionError("busy upload must not be staged or validated")),
+    )
     assert app_module._analysis_semaphore.acquire(blocking=False)
     try:
         response = client.post("/api/analyze", files={"file": ("tiny.png", image_buffer.getvalue(), "image/png")})
