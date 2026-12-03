@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 
 
-_ALLOWED_MODELS = frozenset({"tiny", "base", "small", "medium", "large-v3"})
+_ALLOWED_MODELS = frozenset({"tiny", "base", "small", "medium", "large-v3", "large-v3-turbo"})
 _DEFAULT_MODEL = "base"
 
 
