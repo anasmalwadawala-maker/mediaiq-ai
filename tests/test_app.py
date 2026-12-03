@@ -260,7 +260,7 @@ def test_asr_benchmark_rejects_oversized_model_transcript():
         "/api/benchmark/transcriptions",
         json={"reference": "reference", "hypotheses": {"Model": "x" * 50001}},
     )
-    assert response.status_code == 422
+    assert response.status_code == 413
 
 
 def test_asr_benchmark_rejects_duplicate_model_names_case_insensitively():
