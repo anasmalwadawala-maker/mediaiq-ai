@@ -35,12 +35,44 @@
 <button id="compare-sources">Compare sources <span>→</span></button>
 <p class="privacy">Only public HTML pages allowed by robots.txt are fetched. Different hostnames do not guarantee independent ownership or reporting.</p>
 </section>
-<section class="result" id="result" aria-live="polite" aria-atomic="true" hidden><div class="result-head"><h2>Analysis report</h2><button class="copy" id="copy">Copy report</button></div><pre id="report"></pre></section>
+<section class="result" id="result" aria-live="polite" aria-atomic="true" hidden><div class="result-head"><h2>Analysis report</h2><button class="copy" id="copy">Copy report</button></div><div id="transcript-cards" class="transcript-cards" hidden></div>
+<pre id="report"></pre></section>
 </main>
 <footer>MEDIAIQ AI <span>·</span> Experimental MVP — not a forensic or fact-verification tool.</footer>
 <script>
 const input=document.querySelector('#media'), selected=document.querySelector('#selected'), button=document.querySelector('#analyse'), result=document.querySelector('#result'), report=document.querySelector('#report');
 input.addEventListener('change',()=>{const f=input.files[0];selected.textContent=f?f.name+' · '+(f.size/1048576).toFixed(2)+' MB':'No file selected';button.disabled=!f;});
+function renderTranscriptCards(data){
+  const container=document.querySelector('#transcript-cards');
+  container.replaceChildren();
+  const code=typeof data.transcript_language==='string'?data.transcript_language.toLowerCase():'';
+  const languageNames={ur:'Urdu',hi:'Hindi',en:'English',gu:'Gujarati'};
+  const sections=[
+    {title:'Original transcript',value:data.transcript||'',kind:'original'},
+    {title:'Romanized transcript',value:data.transcript_roman||'',kind:'roman'}
+  ].filter(section=>section.value);
+  if(!sections.length){container.hidden=true;return;}
+  container.hidden=false;
+  const heading=document.createElement('p');
+  heading.className='transcript-language';
+  heading.textContent='Detected language: '+(languageNames[code]||code.toUpperCase()||'Not available');
+  container.append(heading);
+  sections.forEach(section=>{
+    const card=document.createElement('section');card.className='transcript-card';
+    const head=document.createElement('div');head.className='transcript-card-head';
+    const title=document.createElement('h3');title.textContent=section.title;
+    const copy=document.createElement('button');copy.type='button';copy.className='copy transcript-copy';copy.textContent='Copy';
+    copy.addEventListener('click',async()=>{
+      try{await navigator.clipboard.writeText(section.value);copy.textContent='Copied';}
+      catch(_){copy.textContent='Select text to copy';}
+      window.setTimeout(()=>{copy.textContent='Copy';},1600);
+    });
+    const text=document.createElement('p');text.className='transcript-text';
+    text.dir='auto';text.lang=section.kind==='original'&&code==='ur'?'ur':section.kind==='original'&&code==='hi'?'hi':'';
+    text.textContent=section.value;
+    head.append(title,copy);card.append(head,text);container.append(card);
+  });
+}
 function formatMediaReport(data){
   const lines=['MEDIA ANALYSIS REPORT','File: '+(data.filename||'Uploaded media'),'Media type: '+(data.type||'unknown')];
   if(Number.isFinite(data.duration_seconds)) lines.push('Duration: '+data.duration_seconds+' seconds');
@@ -78,7 +110,7 @@ function formatMediaReport(data){
   if(!data.transcript&&!data.ocr_text) lines.push('No text was extracted from this file.');
   return lines.join('\n');
 }
-button.addEventListener('click',async()=>{const f=input.files[0];if(!f)return;button.disabled=true;button.textContent='Analysing…';result.hidden=false;report.textContent='Processing on the server. Large audio/video files may take time.';try{const data=new FormData();data.append('file',f);const res=await fetch('/api/analyze',{method:'POST',body:data});const body=await res.json();if(!res.ok)throw new Error(body.detail||'Analysis failed');report.textContent=formatMediaReport(body);}catch(e){report.textContent='Error: '+e.message;}finally{button.disabled=false;button.innerHTML='Analyse media <span>→</span>'; }});
+button.addEventListener('click',async()=>{const f=input.files[0];if(!f)return;button.disabled=true;button.textContent='Analysing…';result.hidden=false;report.textContent='Processing on the server. Large audio/video files may take time.';try{const data=new FormData();data.append('file',f);const res=await fetch('/api/analyze',{method:'POST',body:data});const body=await res.json();if(!res.ok)throw new Error(body.detail||'Analysis failed');renderTranscriptCards(body);report.textContent=formatMediaReport(body);}catch(e){document.querySelector('#transcript-cards').hidden=true;report.textContent='Error: '+e.message;}finally{button.disabled=false;button.innerHTML='Analyse media <span>→</span>'; }});
 document.querySelector('#copy').addEventListener('click',()=>navigator.clipboard.writeText(report.textContent));
 function formatWebsiteReport(data){
   const lines=[];
