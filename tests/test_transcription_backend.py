@@ -66,6 +66,11 @@ def test_allows_small_model_selection(monkeypatch):
     assert transcription_backend.configured_model_name() == "small"
 
 
+def test_allows_large_v3_turbo_model(monkeypatch):
+    monkeypatch.setenv("WHISPER_MODEL", "large-v3-turbo")
+    assert transcription_backend.configured_model_name() == "large-v3-turbo"
+
+
 def test_rejects_arbitrary_model_repository(monkeypatch):
     monkeypatch.setenv("WHISPER_MODEL", "some-user/unknown-model")
     with pytest.raises(ValueError, match="WHISPER_MODEL must be one of"):
