@@ -268,5 +268,5 @@ def test_asr_benchmark_rejects_duplicate_model_names_case_insensitively():
         "/api/benchmark/transcriptions",
         json={"reference": "one two", "hypotheses": {"Whisper": "one two", "whisper": "one"}},
     )
-    # The API accepts arbitrary labels; duplicate labels are rejected in the browser UI.
-    assert response.status_code == 200
+    assert response.status_code == 422
+    assert "unique" in response.json()["detail"]
