@@ -101,3 +101,41 @@ def test_urdu_extended_letters_are_transliterated_and_punctuation_preserved(monk
         "پاکستان", "لاہور", "لڑکی", "اور", "بڑے"
     ]
 
+def test_hinglish_sentence_keeps_english_words_and_mixed_punctuation(monkeypatch):
+    engine = FakeEngine()
+    monkeypatch.setattr(backend, "_load_engine", lambda: engine)
+
+    source = "आज meeting है — please जल्दी आना!"
+    result = backend.transliterate_to_roman(source, "hi")
+
+    assert result == "roman-आज meeting roman-है — please roman-जल्दी roman-आना!"
+    assert [call[0] for call in engine.calls] == ["आज", "है", "जल्दी", "आना"]
+
+
+def test_urdu_letters_and_mixed_roman_words_are_preserved_correctly(monkeypatch):
+    engine = FakeEngine()
+    monkeypatch.setattr(backend, "_load_engine", lambda: engine)
+
+    source = "آپ کا نام Anas ہے، ٹھیک؟"
+    result = backend.transliterate_to_roman(source, "ur")
+
+    assert result == "roman-آپ roman-کا roman-نام Anas roman-ہے، roman-ٹھیک؟"
+    assert [call[0] for call in engine.calls] == ["آپ", "کا", "نام", "ہے", "ٹھیک"]
+
+
+def test_empty_model_candidate_preserves_original_script_token(monkeypatch):
+    class EmptyCandidateEngine:
+        def translit_word(self, word, *, lang_code, topk):
+            return []
+
+    monkeypatch.setattr(backend, "_load_engine", lambda: EmptyCandidateEngine())
+    assert backend.transliterate_to_roman("नमस्ते दुनिया", "hi") == "नमस्ते दुनिया"
+
+
+def test_transliteration_is_not_attempted_for_roman_urdu(monkeypatch):
+    monkeypatch.setattr(
+        backend, "_load_engine",
+        lambda: pytest.fail("Roman Urdu must not load the native-script model")
+    )
+    source = "Aap kaise hain? Main theek hoon."
+    assert backend.transliterate_to_roman(source, "ur") == source
