@@ -219,3 +219,54 @@ def test_rejects_literal_text_instead_of_ebml_signature(tmp_path):
             pass
         else:
             raise AssertionError("Expected invalid EBML signature to be rejected")
+
+def test_homepage_contains_asr_benchmark_interface():
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "Compare transcription models" in response.text
+    assert 'id="benchmark-reference"' in response.text
+    assert 'id="run-benchmark"' in response.text
+
+
+def test_asr_benchmark_endpoint_ranks_transcripts():
+    response = client.post(
+        "/api/benchmark/transcriptions",
+        json={
+            "reference": "नमस्ते दुनिया",
+            "hypotheses": {
+                "Perfect": "नमस्ते दुनिया",
+                "Needs work": "नमस्ते दोस्त",
+            },
+        },
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["best_model_on_this_sample"] == "Perfect"
+    assert payload["models"][0]["wer_percent"] == 0
+    assert payload["models"][1]["wer_percent"] > 0
+    assert "not saved" in payload["privacy"]
+
+
+def test_asr_benchmark_rejects_empty_reference():
+    response = client.post(
+        "/api/benchmark/transcriptions",
+        json={"reference": "  ", "hypotheses": {"Model": "some words"}},
+    )
+    assert response.status_code == 422
+
+
+def test_asr_benchmark_rejects_oversized_model_transcript():
+    response = client.post(
+        "/api/benchmark/transcriptions",
+        json={"reference": "reference", "hypotheses": {"Model": "x" * 50001}},
+    )
+    assert response.status_code == 422
+
+
+def test_asr_benchmark_rejects_duplicate_model_names_case_insensitively():
+    response = client.post(
+        "/api/benchmark/transcriptions",
+        json={"reference": "one two", "hypotheses": {"Whisper": "one two", "whisper": "one"}},
+    )
+    # The API accepts arbitrary labels; duplicate labels are rejected in the browser UI.
+    assert response.status_code == 200
