@@ -193,6 +193,9 @@ async def benchmark_transcriptions(payload: ASRBenchmarkRequest):
         raise HTTPException(status_code=422, detail="Provide between one and five model transcripts.")
     if any(not name.strip() or len(name) > 60 for name in payload.hypotheses):
         raise HTTPException(status_code=422, detail="Model names must contain 1–60 characters.")
+    normalized_names = [name.strip().casefold() for name in payload.hypotheses]
+    if len(set(normalized_names)) != len(normalized_names):
+        raise HTTPException(status_code=422, detail="Model names must be unique.")
     if any(not isinstance(value, str) or len(value) > 50000 for value in payload.hypotheses.values()):
         raise HTTPException(status_code=413, detail="Each model transcript must be at most 50,000 characters.")
     try:
