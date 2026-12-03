@@ -14,6 +14,9 @@ def test_homepage():
     response = client.get("/")
     assert response.status_code == 200
     assert "MEDIAIQ AI" in response.text
+    assert "ORIGINAL TRANSCRIPT" in response.text
+    assert "Detected language:" in response.text
+    assert "ROMANIZED TRANSCRIPT" in response.text
 
 
 def test_rejects_unsupported_extension():
