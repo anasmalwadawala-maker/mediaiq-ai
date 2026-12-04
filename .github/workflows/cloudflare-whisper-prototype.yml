@@ -1,0 +1,30 @@
+name: Cloudflare Whisper prototype tests
+
+on:
+  push:
+    branches:
+      - feat/cloudflare-workers-ai-whisper-prototype
+    paths:
+      - "cloudflare/whisper-worker/**"
+      - ".github/workflows/cloudflare-whisper-prototype.yml"
+  pull_request:
+    paths:
+      - "cloudflare/whisper-worker/**"
+      - ".github/workflows/cloudflare-whisper-prototype.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  worker-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cloudflare/whisper-worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run isolated Worker API tests
+        run: node --test test/worker.test.js
