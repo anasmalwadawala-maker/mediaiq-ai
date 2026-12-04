@@ -1,5 +1,5 @@
 const MODEL = "@cf/openai/whisper-large-v3-turbo";
-const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
+const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
 const ALLOWED_AUDIO_TYPES = new Set([
   "audio/mpeg",
   "audio/mp3",
@@ -71,7 +71,7 @@ export default {
 
     const declaredLength = Number(request.headers.get("Content-Length") || 0);
     if (declaredLength > MAX_AUDIO_BYTES) {
-      return json({ error: "Audio file exceeds the 8 MiB prototype limit" }, 413, origin);
+      return json({ error: "Audio file exceeds the 2 MiB prototype limit" }, 413, origin);
     }
 
     let form;
@@ -86,7 +86,7 @@ export default {
       return json({ error: "Attach an audio file using the 'audio' field" }, 400, origin);
     }
     if (audio.size === 0 || audio.size > MAX_AUDIO_BYTES) {
-      return json({ error: "Audio must be between 1 byte and 8 MiB" }, 413, origin);
+      return json({ error: "Audio must be between 1 byte and 2 MiB" }, 413, origin);
     }
     if (!ALLOWED_AUDIO_TYPES.has(audio.type)) {
       return json({ error: "Unsupported audio MIME type" }, 415, origin);
