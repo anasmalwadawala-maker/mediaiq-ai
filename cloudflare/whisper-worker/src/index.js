@@ -104,7 +104,7 @@ export default {
         ok: true,
         model: MODEL,
         transcript,
-        detected_language: result?. detected_language ?? null,
+        detected_language: result?.detected_language ?? null,
         note: "Experimental transcription. Verify names, numbers and mixed-language speech.",
       }, 200, origin);
     } catch {
