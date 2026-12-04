@@ -14,7 +14,7 @@ pipeline, process video, perform OCR, or provide production-ready public access.
 - Requires an encrypted `BETA_API_TOKEN` Worker secret; fails closed if absent.
 - Checks an exact `ALLOWED_ORIGIN` for browser CORS.
 - Accepts a small allowlist of audio MIME types.
-- Enforces an 8 MiB file limit after multipart parsing and checks Content-Length early.
+- Enforces an 2 MiB file limit after multipart parsing and checks Content-Length early.
 - Returns `Cache-Control: no-store`.
 - Does not log or return uploaded audio or provider error details.
 - Does not persist audio or transcripts.
@@ -64,7 +64,7 @@ against actual inference responses.
 ## Known limitations
 
 - This is a transcription-only proof of concept.
-- The 8 MiB limit is deliberately conservative and may exclude longer audio.
+- The 2 MiB limit is deliberately conservative and may exclude longer audio.
 - Byte-array conversion can increase memory use. Benchmark before raising limits.
 - The code does not yet implement distributed quotas, abuse throttling, job
   polling, result expiry, or a privacy-consent UI.
