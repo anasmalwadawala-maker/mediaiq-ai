@@ -1,0 +1,11 @@
+name = "mediaiq-whisper-prototype"
+main = "src/index.js"
+compatibility_date = "2026-12-05"
+
+[ai]
+binding = "AI"
+
+[vars]
+# Replace with the exact public beta frontend origin before local integration.
+# Never put BETA_API_TOKEN in this file; set it as an encrypted Worker secret.
+ALLOWED_ORIGIN = "http://localhost:5173"
