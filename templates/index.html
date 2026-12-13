@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101b35"><title>MEDIAIQ AI — Media intelligence</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header><a class="brand" href="/">MEDIA<span>IQ</span> AI</a><span class="tag">PRIVATE · LOCAL-FIRST</span></header>
+<main>
+<section class="hero"><p class="eyebrow">UNDERSTAND YOUR MEDIA</p><h1>Turn media into <em>meaning.</em></h1><p class="sub">Extract visible text and spoken words from images, audio and video you have permission to analyse.</p></section>
+<section class="panel">
+<label class="drop" for="media"><span class="symbol">＋</span><strong>Choose a media file</strong><span>Images, audio or video · Up to 100 MB</span><input id="media" type="file" accept="image/png,image/jpeg,image/webp,audio/*,video/*"></label>
+<div class="selected" id="selected">No file selected</div>
+<button id="analyse" disabled>Analyse media <span>→</span></button>
+<p class="privacy">Your file is processed by this server and temporary files are deleted after analysis. Do not upload private media to a server you do not control.</p>
+</section>
+<section class="panel website-panel">
+<h2>Research a public webpage</h2>
+<p class="sub">Paste one public article or webpage URL. MEDIAIQ extracts accessible page text; it does not verify claims independently.</p>
+<label for="website-url">Website URL</label>
+<input id="website-url" type="url" placeholder="https://example.com/article" autocomplete="url">
+<button id="research-website">Research webpage <span>→</span></button>
+<p class="privacy">Only public HTML pages are supported. Login pages, paywalls, CAPTCHA, redirects and pages disallowed by robots.txt are not bypassed.</p>
+</section>
+<section class="panel">
+<h2>Compare public sources</h2>
+<p class="sub">Compare page wording across two or three different hostnames. Similar wording is not proof that a claim is true or independently confirmed.</p>
+<label for="compare-url-1">Source URL 1</label>
+<input id="compare-url-1" type="url" placeholder="https://source-one.example/article">
+<label for="compare-url-2">Source URL 2</label>
+<input id="compare-url-2" type="url" placeholder="https://source-two.example/article">
+<label for="compare-url-3">Source URL 3 (optional)</label>
+<input id="compare-url-3" type="url" placeholder="https://source-three.example/article">
+<button id="compare-sources">Compare sources <span>→</span></button>
+<p class="privacy">Only public HTML pages allowed by robots.txt are fetched. Different hostnames do not guarantee independent ownership or reporting.</p>
+</section>
+
+<section class="panel benchmark-panel">
+<h2>Compare transcription models</h2>
+<p class="sub">Paste one verified reference transcript and the outputs from different speech models. All transcripts must use the same writing system for a fair WER comparison.</p>
+<label for="benchmark-reference">Reference transcript</label>
+<textarea id="benchmark-reference" rows="4" maxlength="50000" placeholder="Paste the correct words spoken in the audio"></textarea>
+<div class="benchmark-model">
+<label for="benchmark-name-1">Model 1 name</label>
+<input id="benchmark-name-1" maxlength="60" value="Whisper Base">
+<label for="benchmark-text-1">Model 1 transcript</label>
+<textarea id="benchmark-text-1" rows="3" maxlength="50000" placeholder="Paste model 1 output"></textarea>
+</div>
+<div class="benchmark-model">
+<label for="benchmark-name-2">Model 2 name</label>
+<input id="benchmark-name-2" maxlength="60" value="Whisper Large-v3 Turbo">
+<label for="benchmark-text-2">Model 2 transcript</label>
+<textarea id="benchmark-text-2" rows="3" maxlength="50000" placeholder="Paste model 2 output"></textarea>
+</div>
+<div class="benchmark-model">
+<label for="benchmark-name-3">Model 3 name</label>
+<input id="benchmark-name-3" maxlength="60" value="Voicely">
+<label for="benchmark-text-3">Model 3 transcript</label>
+<textarea id="benchmark-text-3" rows="3" maxlength="50000" placeholder="Paste model 3 output (optional)"></textarea>
+</div>
+<button id="run-benchmark">Calculate WER <span>→</span></button>
+<p class="privacy">Text is processed in memory for this request and is not saved by this endpoint. Use a reference checked by a fluent speaker. WER compares words, not meaning or transliteration quality.</p>
+</section>
+
+<section class="result" id="result" aria-live="polite" aria-atomic="true" hidden><div class="result-head"><h2>Analysis report</h2><button class="copy" id="copy">Copy report</button></div><div id="transcript-cards" class="transcript-cards" hidden></div>
+<pre id="report"></pre></section>
+</main>
+<footer>MEDIAIQ AI <span>·</span> Experimental MVP — not a forensic or fact-verification tool.</footer>
+<script>
+const input=document.querySelector('#media'), selected=document.querySelector('#selected'), button=document.querySelector('#analyse'), result=document.querySelector('#result'), report=document.querySelector('#report');
+input.addEventListener('change',()=>{const f=input.files[0];selected.textContent=f?f.name+' · '+(f.size/1048576).toFixed(2)+' MB':'No file selected';button.disabled=!f;});
+function renderTranscriptCards(data){
+  const container=document.querySelector('#transcript-cards');
+  container.replaceChildren();
+  const code=typeof data.transcript_language==='string'?data.transcript_language.toLowerCase():'';
+  const languageNames={ur:'Urdu',hi:'Hindi',en:'English',gu:'Gujarati'};
+  const sections=[
+    {title:'Original transcript',value:data.transcript||'',kind:'original'},
+    {title:'Romanized transcript',value:data.transcript_roman||'',kind:'roman'}
+  ].filter(section=>section.value);
+  if(!sections.length){container.hidden=true;return;}
+  container.hidden=false;
+  const heading=document.createElement('p');
+  heading.className='transcript-language';
+  heading.textContent='Detected language: '+(languageNames[code]||code.toUpperCase()||'Not available');
+  container.append(heading);
+  sections.forEach(section=>{
+    const card=document.createElement('section');card.className='transcript-card';
+    const head=document.createElement('div');head.className='transcript-card-head';
+    const title=document.createElement('h3');title.textContent=section.title;
+    const copy=document.createElement('button');copy.type='button';copy.className='copy transcript-copy';copy.textContent='Copy';
+    copy.addEventListener('click',async()=>{
+      try{await navigator.clipboard.writeText(section.value);copy.textContent='Copied';}
+      catch(_){copy.textContent='Select text to copy';}
+      window.setTimeout(()=>{copy.textContent='Copy';},1600);
+    });
+    const text=document.createElement('p');text.className='transcript-text';
+    text.dir='auto';text.lang=section.kind==='original'&&code==='ur'?'ur':section.kind==='original'&&code==='hi'?'hi':'';
+    text.textContent=section.value;
+    head.append(title,copy);card.append(head,text);container.append(card);
+  });
+}
+function formatMediaReport(data){
+  const lines=['MEDIA ANALYSIS REPORT','File: '+(data.filename||'Uploaded media'),'Media type: '+(data.type||'unknown')];
+  if(Number.isFinite(data.duration_seconds)) lines.push('Duration: '+data.duration_seconds+' seconds');
+  lines.push('');
+  if(data.transcript || data.transcript_language || data.transcript_roman){
+    const languageNames={ur:'Urdu',hi:'Hindi',en:'English',gu:'Gujarati',ar:'Arabic',es:'Spanish',fr:'French',de:'German',pt:'Portuguese',ru:'Russian',ja:'Japanese',zh:'Chinese'};
+    const code=typeof data.transcript_language==='string'?data.transcript_language.toLowerCase():'';
+    lines.push('SPEECH TRANSCRIPTION');
+    lines.push('Detected language: '+(languageNames[code]|| (code?code.toUpperCase():'Not available')));
+    lines.push('Language code: '+(code||'Not returned'));
+    lines.push('');
+    lines.push('ORIGINAL TRANSCRIPT');
+    lines.push(data.transcript||'No speech transcript returned.');
+    lines.push('');
+    if(data.transcript_roman){
+      lines.push('ROMANIZED TRANSCRIPT');
+      lines.push(data.transcript_roman);
+      lines.push('');
+    }else if(code==='hi'||code==='ur'){
+      lines.push('ROMANIZED TRANSCRIPT');
+      lines.push('Not available for this result. The original transcript is preserved.');
+      lines.push('');
+    }
+  }
+  if(data.ocr_text){
+    lines.push('EXTRACTED TEXT (OCR)');
+    lines.push(data.ocr_text);
+    lines.push('');
+  }
+  if(Number.isFinite(data.video_frames_sampled)) lines.push('Video frames sampled: '+data.video_frames_sampled);
+  if(data.notes&&data.notes.length){
+    lines.push('NOTES AND LIMITATIONS');
+    data.notes.forEach(note=>lines.push('• '+note));
+  }
+  if(!data.transcript&&!data.ocr_text) lines.push('No text was extracted from this file.');
+  return lines.join('\n');
+}
+button.addEventListener('click',async()=>{const f=input.files[0];if(!f)return;button.disabled=true;button.textContent='Analysing…';result.hidden=false;report.textContent='Processing on the server. Large audio/video files may take time.';try{const data=new FormData();data.append('file',f);const res=await fetch('/api/analyze',{method:'POST',body:data});const body=await res.json();if(!res.ok)throw new Error(body.detail||'Analysis failed');renderTranscriptCards(body);report.textContent=formatMediaReport(body);}catch(e){document.querySelector('#transcript-cards').hidden=true;report.textContent='Error: '+e.message;}finally{button.disabled=false;button.innerHTML='Analyse media <span>→</span>'; }});
+document.querySelector('#copy').addEventListener('click',()=>navigator.clipboard.writeText(report.textContent));
+function formatWebsiteReport(data){
+  const lines=[];
+  const add=(heading,items)=>{if(!items||!items.length)return;lines.push(heading);for(const item of items)lines.push('• '+(typeof item==='string'?item:JSON.stringify(item)));lines.push('');};
+  lines.push(data.title||'Website research report');
+  if(data.description)lines.push(data.description);
+  lines.push('Source: '+(data.source_url||'Not provided'));
+  if(data.canonical_url)lines.push('Canonical URL (publisher-provided): '+data.canonical_url);
+  if(data.published_date)lines.push('Published date (publisher-provided): '+data.published_date);
+  if(data.updated_date)lines.push('Updated date (publisher-provided): '+data.updated_date);
+  lines.push('Retrieved: '+(data.retrieved_at||'Not recorded'),'');
+  if(data.summary){lines.push('SUMMARY',data.summary,'');}
+  add('HEADINGS', (data.headings||[]).map(h=>h.level.toUpperCase()+': '+h.text));
+  add('CANDIDATE CLAIMS — NOT VERIFIED',data.claim_candidates);
+  add('SOURCE ATTRIBUTION SIGNALS — UNVERIFIED', (data.attribution_signals||[]).map(s=>s.signal+': '+(s.present?'present':'not found')+(s.value?' · '+s.value:'')+' — '+s.meaning));
+  add('REPORTING PERIODS FOUND — PAGE TEXT, NOT VERIFIED',data.reporting_periods);
+  if(data.evidence_context){lines.push('EVIDENCE CONTEXT — METADATA CHECKLIST ONLY');lines.push('Available signals: '+(data.evidence_context.available_signals||[]).join(', '));lines.push('Missing signals: '+(data.evidence_context.missing_signals||[]).join(', '));lines.push(data.evidence_context.note,'');}
+  add('NUMBERS AND PERCENTAGES FOUND',data.numeric_mentions);
+  add('NUMERIC CLAIM CONTEXT — NOT VERIFIED',(data.numeric_contexts||[]).map(n=>n.sentence));
+  add('EXTRACTED PAGE CONTENT',data.key_content);
+  add('LIMITATIONS',data.limitations);
+  lines.push('Research type: '+(data.research_type||'Page extraction only'));
+  return lines.join('\n');
+}
+
+function formatComparison(data){
+  const lines=['SOURCE COMPARISON','Research type: '+data.research_type,''];
+  (data.sources||[]).forEach((source,i)=>{lines.push('SOURCE '+(i+1));lines.push(formatWebsiteReport(source));lines.push('');});
+  lines.push('TEXTUAL OVERLAP — NOT FACT VERIFICATION');
+  (data.comparison||[]).forEach(item=>{
+    lines.push('Claim from '+item.claim_source_url+': '+item.claim);
+    if(!item.textual_matches.length)lines.push('• No substantial wording overlap found in the other supplied pages.');
+    item.textual_matches.forEach(match=>lines.push('• '+match.source_url+' · overlap '+Math.round(match.word_overlap*100)+'% · '+match.excerpt));
+    lines.push(item.interpretation,'');
+  });
+  lines.push('SOURCE OVERLAP — DUPLICATE SIGNALS, NOT COPYING OR OWNERSHIP PROOF');
+  (data.source_overlap||[]).forEach(item=>{
+    lines.push('Status: '+item.status+' · Text overlap: '+Math.round(item.text_overlap*100)+'% · Same canonical URL: '+item.same_canonical_url);
+    lines.push('Source A: '+item.source_a+' · Source B: '+item.source_b);
+    lines.push(item.interpretation,'');
+  });
+  if(!(data.source_overlap||[]).length)lines.push('No same-canonical or high text-overlap pairs detected. This is not proof of independent sources.','');
+  lines.push('NUMERIC COMPARISON — POTENTIAL DIFFERENCES, NOT FACT CHECKING');
+  (data.numeric_comparison||[]).forEach(item=>{
+    lines.push('Status: '+item.status+' · Metric: '+(item.metric||'not established')+' · Unit: '+(item.unit||'not established')+' · Period: '+(item.reporting_period||item.year||'not established'));
+    lines.push('Source A: '+item.source_a.url+' · Value: '+item.source_a.value+' · '+item.source_a.sentence);
+    lines.push('Source B: '+item.source_b.url+' · Value: '+item.source_b.value+' · '+item.source_b.sentence);
+    lines.push(item.interpretation,'');
+  });
+  (data.limitations||[]).forEach(item=>lines.push('LIMITATION: '+item));
+  return lines.join('\n');
+}
+const compareButton=document.querySelector('#compare-sources');
+compareButton.addEventListener('click',async()=>{
+  const urls=['#compare-url-1','#compare-url-2','#compare-url-3'].map(id=>document.querySelector(id).value.trim()).filter(Boolean);
+  if(urls.length<2){report.textContent='Enter at least two source URLs.';result.hidden=false;return;}
+  document.querySelector('#transcript-cards').hidden=true;compareButton.disabled=true;compareButton.textContent='Comparing…';result.hidden=false;report.textContent='Checking each source permission and retrieving the pages…';
+  try{
+    const res=await fetch('/api/compare-sources',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source_urls:urls})});
+    const body=await res.json();if(!res.ok)throw new Error(body.detail||'Source comparison failed');
+    report.textContent=formatComparison(body);
+  }catch(e){report.textContent='Error: '+e.message;}
+  finally{compareButton.disabled=false;compareButton.innerHTML='Compare sources <span>→</span>';}
+});
+
+const benchmarkButton=document.querySelector('#run-benchmark');
+benchmarkButton.addEventListener('click',async()=>{
+  const reference=document.querySelector('#benchmark-reference').value.trim();
+  const hypotheses={};
+  for(let i=1;i<=3;i++){
+    const name=document.querySelector('#benchmark-name-'+i).value.trim();
+    const transcript=document.querySelector('#benchmark-text-'+i).value.trim();
+    if(transcript)hypotheses[name||('Model '+i)]=transcript;
+  }
+  if(!reference||!Object.keys(hypotheses).length){
+    result.hidden=false;report.textContent='Enter a reference transcript and at least one model transcript.';return;
+  }
+  if(new Set(Object.keys(hypotheses).map(x=>x.toLowerCase())).size!==Object.keys(hypotheses).length){
+    result.hidden=false;report.textContent='Give each model a different name.';return;
+  }
+  document.querySelector('#transcript-cards').hidden=true;
+  benchmarkButton.disabled=true;benchmarkButton.textContent='Calculating…';
+  result.hidden=false;report.textContent='Calculating word error rates…';
+  try{
+    const res=await fetch('/api/benchmark/transcriptions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reference,hypotheses})});
+    const body=await res.json();if(!res.ok)throw new Error(body.detail||'Benchmark failed');
+    const lines=['TRANSCRIPTION MODEL COMPARISON','Metric: Word Error Rate (WER)','Normalization: '+body.normalization,''];
+    (body.models||[]).forEach((item,index)=>{
+      lines.push((index+1)+'. '+item.model);
+      lines.push('WER: '+item.wer_percent+'%');
+      lines.push('Word errors: '+item.word_errors+' / '+item.reference_words+' reference words');
+      lines.push('Substitutions: '+item.substitutions+' · Deletions: '+item.deletions+' · Insertions: '+item.insertions);
+      lines.push('');
+    });
+    lines.push('Best on this sample: '+body.best_model_on_this_sample,'');
+    lines.push('LIMITATIONS');
+    (body.limitations||[]).forEach(item=>lines.push('• '+item));
+    lines.push(body.privacy||'');
+    lines.push('Research type: '+body.research_type);
+    report.textContent=lines.join('\\n');
+  }catch(e){report.textContent='Error: '+e.message;}
+  finally{benchmarkButton.disabled=false;benchmarkButton.innerHTML='Calculate WER <span>→</span>';}
+});
+
+const websiteButton=document.querySelector('#research-website');
+websiteButton.addEventListener('click',async()=>{const url=document.querySelector('#website-url').value.trim();if(!url)return;document.querySelector('#transcript-cards').hidden=true;websiteButton.disabled=true;websiteButton.textContent='Researching…';result.hidden=false;report.textContent='Checking robots.txt and retrieving the public webpage…';try{const res=await fetch('/api/research-website',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});const body=await res.json();if(!res.ok)throw new Error(body.detail||'Website research failed');report.textContent=formatWebsiteReport(body);}catch(e){report.textContent='Error: '+e.message;}finally{websiteButton.disabled=false;websiteButton.innerHTML='Research webpage <span>→</span>';}});
+</script>
+</body></html>

@@ -1,0 +1,184 @@
+name: Rootless media sandbox proof of concept
+
+on:
+  push:
+    branches:
+      - security/isolated-ffprobe-worker
+    paths:
+      - "sandbox/**"
+      - "scripts/run_worker_sandbox.sh"
+      - "media_worker.py"
+      - "transcription_backend.py"
+      - "tests/test_media_worker_ocr_timeout.py"
+      - "tests/test_media_worker_ocr_integration.py"
+      - ".github/workflows/rootless-sandbox-poc.yml"
+  pull_request:
+    paths:
+      - "sandbox/**"
+      - "scripts/run_worker_sandbox.sh"
+      - "media_worker.py"
+      - "transcription_backend.py"
+      - "tests/test_media_worker_ocr_timeout.py"
+      - "tests/test_media_worker_ocr_integration.py"
+      - ".github/workflows/rootless-sandbox-poc.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  rootless-podman-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run OCR worker regression and real-image safety tests
+        run: |
+          python -m pip install "pytest>=8,<9" "Pillow>=10,<13" "pytesseract>=0.3.13,<0.4"
+          pytest -q tests/test_media_worker_ocr_timeout.py tests/test_media_worker_ocr_integration.py
+
+      - name: Install rootless Podman prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman uidmap fuse-overlayfs tesseract-ocr fonts-dejavu-core
+          runner_user="$(id -un)"
+          if ! grep -q "^${runner_user}:" /etc/subuid; then
+            echo "${runner_user}:100000:65536" | sudo tee -a /etc/subuid
+          fi
+          if ! grep -q "^${runner_user}:" /etc/subgid; then
+            echo "${runner_user}:100000:65536" | sudo tee -a /etc/subgid
+          fi
+
+      - name: Verify Podman is rootless
+        run: |
+          rootless="$(podman info --format '{{.Host.Security.Rootless}}')"
+          echo "Podman rootless: ${rootless}"
+          test "${rootless}" = "true"
+
+      - name: Build disposable worker image
+        run: podman build --pull=always -f sandbox/Dockerfile -t mediaiq-worker:poc .
+
+      - name: Run adversarial sandbox boundary tests
+        env:
+          MEDIAIQ_CONTAINER_RUNTIME: podman
+        run: bash sandbox/test_sandbox_controls.sh
+
+      - name: Verify container isolation and cgroup limits
+        run: |
+          podman run --rm \
+            -i \
+            --network none \
+            --read-only \
+            --user 65532:65532 \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            --pids-limit 64 \
+            --memory 1g \
+            --cpus 1 \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
+            --entrypoint python mediaiq-worker:poc - <<'PY'
+          import errno
+          import os
+          from pathlib import Path
+          import resource
+          import signal
+          import subprocess
+          import sys
+
+          assert os.geteuid() == 65532, os.geteuid()
+          root_mount = next(line.split() for line in Path("/proc/mounts").read_text().splitlines() if line.split()[1] == "/")
+          assert "ro" in root_mount[3].split(","), root_mount
+          memory = int(Path("/sys/fs/cgroup/memory.max").read_text().strip())
+          assert 0 < memory <= 1024 * 1024 * 1024, memory
+          cpu_quota, cpu_period = map(int, Path("/sys/fs/cgroup/cpu.max").read_text().split())
+          assert cpu_quota > 0 and cpu_period > 0 and cpu_quota <= cpu_period, (cpu_quota, cpu_period)
+          pids = int(Path("/sys/fs/cgroup/pids.max").read_text().strip())
+          assert 0 < pids <= 64, pids
+          routes = Path("/proc/net/route").read_text().splitlines()[1:]
+          assert not any(line.split()[1] == "00000000" for line in routes), routes
+          try:
+              Path("/mediaiq-rootfs-write-test").write_text("no")
+          except OSError:
+              pass
+          else:
+              raise AssertionError("root filesystem unexpectedly writable")
+          Path("/tmp/mediaiq-tmp-write-test").write_text("ok")
+
+          # Exercise RLIMIT_AS in a dedicated child so later probes are unaffected.
+          memory_probe = "\n".join([
+              "import resource",
+              "resource.setrlimit(resource.RLIMIT_AS, (128 * 1024 * 1024, 128 * 1024 * 1024))",
+              "try:",
+              "    bytearray(256 * 1024 * 1024)",
+              "except MemoryError:",
+              "    print('PASS: per-process memory limit rejected oversized allocation')",
+              "else:",
+              "    raise SystemExit(1)",
+          ])
+          memory_child = subprocess.run(
+              [sys.executable, "-c", memory_probe],
+              capture_output=True,
+              text=True,
+              timeout=5,
+          )
+          assert memory_child.returncode == 0, memory_child.stderr
+          assert "PASS: per-process memory limit rejected oversized allocation" in memory_child.stdout
+
+          # Exercise CPU-time termination in a disposable child process.
+          def set_cpu_limit():
+              resource.setrlimit(resource.RLIMIT_CPU, (1, 1))
+          cpu_child = subprocess.run(
+              [sys.executable, "-c", "while True: pass"],
+              preexec_fn=set_cpu_limit,
+              timeout=5,
+          )
+          assert cpu_child.returncode in (-signal.SIGXCPU, -signal.SIGKILL), cpu_child.returncode
+          print("PASS: CPU-time limit terminated runaway child")
+
+          # Try to exceed the container PID ceiling, then clean up every child.
+          children = []
+          pid_limit_hit = False
+          try:
+              for _ in range(100):
+                  try:
+                      children.append(subprocess.Popen(["sleep", "10"]))
+                  except OSError as exc:
+                      if exc.errno == errno.EAGAIN:
+                          pid_limit_hit = True
+                          break
+                      raise
+          finally:
+              for child in children:
+                  child.kill()
+              for child in children:
+                  child.wait()
+          assert pid_limit_hit, "PID ceiling did not reject additional processes"
+          print("PASS: PID ceiling rejected excess processes")
+          print("PASS: rootless identity, cgroup memory/CPU/PID limits, no default route and read-only rootfs")
+          PY
+
+      - name: Create OCR fixture
+        run: |
+          python -m pip install "Pillow>=10,<13"
+          python - <<'PY'
+          from PIL import Image, ImageDraw, ImageFont
+          image = Image.new("RGB", (640, 180), "white")
+          font = ImageFont.truetype(
+              "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 64
+          )
+          ImageDraw.Draw(image).text((25, 35), "MEDIAIQ TEST", fill="black", font=font)
+          image.save("sandbox-fixture.png")
+          PY
+
+      - name: Run worker in rootless, network-disabled container
+        env:
+          MEDIAIQ_CONTAINER_RUNTIME: podman
+        run: |
+          mkdir -p sandbox-output
+          bash scripts/run_worker_sandbox.sh image sandbox-fixture.png sandbox-output | tee sandbox-result.json
+          grep -q '"ocr_text"' sandbox-result.json
+          grep -q 'MEDIAIQ' sandbox-result.json
