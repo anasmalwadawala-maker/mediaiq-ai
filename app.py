@@ -95,8 +95,8 @@ def _validate_upload_content(suffix: str, path: Path) -> None:
         ".mp4": lambda b: len(b) >= 8 and b[4:8] == b"ftyp",
         ".mov": lambda b: len(b) >= 8 and (b[4:8] == b"ftyp" or b[4:8] == b"moov"),
         ".ogg": lambda b: b.startswith(b"OggS"),
-        ".webm": lambda b: b.startswith(b"\\x1a\\x45\\xdf\\xa3"),
-        ".mkv": lambda b: b.startswith(b"\\x1a\\x45\\xdf\\xa3"),
+        ".webm": lambda b: b.startswith(b"\x1a\x45\xdf\xa3"),
+        ".mkv": lambda b: b.startswith(b"\x1a\x45\xdf\xa3"),
     }
     check = signatures.get(suffix)
     if check is None or not check(header):

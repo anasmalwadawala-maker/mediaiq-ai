@@ -44,6 +44,15 @@ def test_rejects_audio_extension_with_wrong_container_signature():
     assert "media extension" in response.json()["detail"]
 
 
+
+def test_accepts_webm_and_mkv_ebml_signatures(tmp_path):
+    import app as app_module
+    signature = bytes.fromhex("1a45dfa3") + b"\x00\x00\x00\x00"
+    for suffix in (".webm", ".mkv"):
+        media_file = tmp_path / ("valid" + suffix)
+        media_file.write_bytes(signature)
+        app_module._validate_upload_content(suffix, media_file)
+
 def test_rejects_image_exceeding_pixel_limit(monkeypatch):
     import io
     from PIL import Image
