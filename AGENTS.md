@@ -14,6 +14,13 @@ Evaluate English, Hindi, Urdu, Gujarati, Hinglish, and Roman Urdu where supporte
 5. Test upload validation, MIME/content mismatch, archive parsing, temporary-file cleanup, URL ingestion, SSRF/DNS rebinding, prompt injection, resource exhaustion, and worker isolation.
 6. Never ingest private media or credentials into tests, logs, or public artifacts.
 
+## AI coding discipline — Karpathy-inspired
+- Think before coding: state material assumptions, identify ambiguity and trade-offs, and ask only when a genuine blocker cannot be resolved safely. Otherwise proceed with a documented conservative assumption.
+- Simplicity first: implement the smallest complete change; do not add speculative features, abstractions, or configurability.
+- Surgical changes: touch only files and lines required by the task; preserve unrelated behavior and report unrelated issues instead of opportunistically refactoring them.
+- Goal-driven execution: convert each task into observable acceptance criteria, add a regression test where appropriate, run the relevant checks, inspect failures, and iterate until verified.
+- Before finishing, compare the diff against the request and explain what evidence proves each success criterion. Never equate a successful build with verified production behavior.
+
 ## Privacy and safety
 - Explain what is processed locally versus sent to an external service.
 - Minimize retention; clean temporary media on success, failure, and cancellation.
